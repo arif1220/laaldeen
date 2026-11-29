@@ -3,7 +3,7 @@ build/
 dist/
 deploy_public_html/
 coverage/
-data/
+/data/
 server.js
 .playwright-cli/
 .DS_Store

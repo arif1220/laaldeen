@@ -255,6 +255,7 @@ async function startServer() {
   const isProd =
     process.env.NODE_ENV === 'production' ||
     process.env.npm_lifecycle_event === 'start' ||
+    path.basename(__filename) === 'server.js' ||
     (!isDevRunner && fs.existsSync(path.join(distDir, 'index.html')));
 
   if (!isProd) {
