@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { CheckCircle2, Upload, X, Phone, MessageCircle } from 'lucide-react';
-import { COMPANY_INFO, TILES_CRAFTS_SERVICES } from '../data/siteData';
+import { useSiteContent } from '../context/SiteContentContext';
+import { buildPhoneTel, buildWhatsAppUrl } from '../data/siteContentSchema';
 import {
   EnquiryFormErrors,
   EnquiryFormValues,
@@ -32,6 +33,14 @@ export function EnquiryForm({
   defaultLocation = '',
   defaultService = '',
 }: EnquiryFormProps) {
+  const { content } = useSiteContent();
+  const { company, tilesServices } = content;
+  const phonePrimaryTel = buildPhoneTel(company.phonePrimary);
+  const whatsappTilesCrafts = buildWhatsAppUrl(
+    company.whatsappDigits,
+    `Hello ${company.subBrandName}, I am interested in your tile installation services.`
+  );
+
   const [values, setValues] = useState<EnquiryFormValues>({
     fullName: '',
     email: '',
@@ -161,9 +170,10 @@ export function EnquiryForm({
 
             <div className="border-t border-[#271316]/10 pt-4 flex flex-wrap gap-3">
               <a
-                href={`https://wa.me/923367121712?text=${encodeURIComponent(
-                  `Hello Tiles Crafts, I submitted enquiry ${submittedRecord.id} for ${submittedRecord.serviceRequired} in ${submittedRecord.location}.`
-                )}`}
+                href={buildWhatsAppUrl(
+                  company.whatsappDigits,
+                  `Hello ${company.subBrandName}, I submitted enquiry ${submittedRecord.id} for ${submittedRecord.serviceRequired} in ${submittedRecord.location}.`
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#5E141E] text-white text-xs font-medium hover:bg-[#7A1A27] transition-colors"
@@ -310,7 +320,7 @@ export function EnquiryForm({
                   className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 focus:border-[#5E141E] focus:outline-none"
                 >
                   <option value="">Select a service</option>
-                  {TILES_CRAFTS_SERVICES.map((svc) => (
+                  {tilesServices.map((svc) => (
                     <option key={svc.slug} value={svc.title}>
                       {svc.title}
                     </option>
@@ -440,19 +450,19 @@ export function EnquiryForm({
       <aside className="lg:col-span-4 bg-[#4A0D16] text-white p-7 sm:p-8 space-y-5">
         <h2 className="font-serif text-3xl font-normal">Let&rsquo;s talk.</h2>
         <a
-          href={COMPANY_INFO.phonePrimaryTel}
+          href={phonePrimaryTel}
           className="inline-flex items-center gap-2 text-base font-medium text-white hover:underline tabular-nums"
         >
           <Phone className="w-4 h-4 text-white/75" aria-hidden="true" />
-          <span>{COMPANY_INFO.phonePrimary}</span>
+          <span>{company.phonePrimary}</span>
         </a>
-        <p className="text-sm text-white/80 leading-relaxed">{COMPANY_INFO.address}</p>
+        <p className="text-sm text-white/80 leading-relaxed">{company.address}</p>
         <p className="text-xs uppercase tracking-[0.12em] text-white/70">
-          {COMPANY_INFO.hours}
+          {company.hours}
         </p>
         <div className="pt-2">
           <a
-            href={COMPANY_INFO.whatsappTilesCrafts}
+            href={whatsappTilesCrafts}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 w-full py-3 px-5 rounded-full bg-white text-[#4A0D16] text-xs font-semibold hover:bg-white/90 transition-colors"

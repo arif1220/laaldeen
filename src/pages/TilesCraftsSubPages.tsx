@@ -4,14 +4,10 @@ import {
   Search,
   CheckCircle2,
   MessageCircle,
+  Phone,
 } from 'lucide-react';
-import {
-  TILES_CRAFTS_SERVICES,
-  TILE_COLLECTION,
-  INSTALLATION_PROCESS,
-  CITIES_DATA,
-  IMAGES,
-} from '../data/siteData';
+import { useSiteContent } from '../context/SiteContentContext';
+import { buildPhoneTel } from '../data/siteContentSchema';
 import {
   TILE_SIZES,
   UnitType,
@@ -45,6 +41,9 @@ const ALL_COLLECTION_CATEGORIES = [
 ];
 
 export function TilesCraftsServicesPage({ onNavigate }: SubPageProps) {
+  const { content } = useSiteContent();
+  const { tilesServices } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
@@ -58,39 +57,45 @@ export function TilesCraftsServicesPage({ onNavigate }: SubPageProps) {
         and architectural stone finishing across Pakistan.
       </p>
 
-      <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-12">
-        {TILES_CRAFTS_SERVICES.map((svc) => (
-          <article key={svc.slug} className="group">
-            <a
-              href={`/tiles-crafts/services/${svc.slug}`}
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate(`/tiles-crafts/services/${svc.slug}`);
-              }}
-              className="block"
-            >
-              <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
-                <SafeImage
-                  src={svc.image}
-                  alt={svc.title}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                />
-              </div>
-              <p className="mt-4 text-[10px] uppercase tracking-[0.14em] text-[#66585A]">
-                Architectural installation / {svc.index}
-              </p>
-              <h2 className="font-serif text-2xl text-[#271316] group-hover:text-[#771926] font-normal mt-1">
-                {svc.title}
-              </h2>
-              <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{svc.shortDesc}</p>
-              <span className="inline-flex items-center gap-1 mt-3 text-xs font-medium text-[#771926]">
-                <span>Learn More</span>
-                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </span>
-            </a>
-          </article>
-        ))}
-      </div>
+      {tilesServices.length === 0 ? (
+        <div className="mt-10 bg-white border border-[#271316]/12 p-10 text-center text-sm text-[#66585A]">
+          No services published yet. Add services in the Admin CMS.
+        </div>
+      ) : (
+        <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-12">
+          {tilesServices.map((svc) => (
+            <article key={svc.slug} className="group">
+              <a
+                href={`/tiles-crafts/services/${svc.slug}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(`/tiles-crafts/services/${svc.slug}`);
+                }}
+                className="block"
+              >
+                <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
+                  <SafeImage
+                    src={svc.image}
+                    alt={svc.title}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
+                </div>
+                <p className="mt-4 text-[10px] uppercase tracking-[0.14em] text-[#66585A]">
+                  Architectural installation / {svc.index}
+                </p>
+                <h2 className="font-serif text-2xl text-[#271316] group-hover:text-[#771926] font-normal mt-1">
+                  {svc.title}
+                </h2>
+                <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{svc.shortDesc}</p>
+                <span className="inline-flex items-center gap-1 mt-3 text-xs font-medium text-[#771926]">
+                  <span>Learn More</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </a>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -99,8 +104,17 @@ export function TilesCraftsServiceDetailPage({
   slug,
   onNavigate,
 }: SubPageProps & { slug: string }) {
-  const service =
-    TILES_CRAFTS_SERVICES.find((s) => s.slug === slug) ?? TILES_CRAFTS_SERVICES[0];
+  const { content } = useSiteContent();
+  const { tilesServices, processSteps } = content;
+  const service = tilesServices.find((s) => s.slug === slug) ?? tilesServices[0];
+
+  if (!service) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-16 text-center text-sm text-[#66585A]">
+        Service not found.
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[#FCFBF9]">
@@ -149,9 +163,6 @@ export function TilesCraftsServiceDetailPage({
                 className="w-full h-full object-cover"
               />
             </div>
-            <p className="mt-2.5 text-xs text-[#66585A]">
-              Architectural illustration · not a completed project photograph.
-            </p>
           </div>
           <div className="lg:col-span-4 bg-white border border-[#271316]/12 p-6">
             <h2 className="font-serif text-2xl text-[#271316] font-normal mb-4">
@@ -174,7 +185,7 @@ export function TilesCraftsServiceDetailPage({
           Planned. Prepared. Precisely installed.
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {INSTALLATION_PROCESS.map((step) => (
+          {processSteps.map((step) => (
             <div key={step.step} className="bg-white border border-[#271316]/12 p-6">
               <span className="font-serif text-3xl text-[#771926] tabular-nums">{step.step}</span>
               <h3 className="font-serif text-2xl text-[#271316] font-normal mt-2">
@@ -190,12 +201,14 @@ export function TilesCraftsServiceDetailPage({
 }
 
 export function TilesCollectionPage({ onNavigate }: SubPageProps) {
+  const { content } = useSiteContent();
+  const { tileCollection } = content;
   const [category, setCategory] = useState('All');
   const [search, setSearch] = useState('');
 
   const filtered = useMemo(
-    () => filterTiles(TILE_COLLECTION, category, search),
-    [category, search]
+    () => filterTiles(tileCollection, category, search),
+    [tileCollection, category, search]
   );
 
   return (
@@ -305,7 +318,17 @@ export function TileDetailPage({
   slug,
   onNavigate,
 }: SubPageProps & { slug: string }) {
-  const tile = TILE_COLLECTION.find((t) => t.slug === slug) ?? TILE_COLLECTION[0];
+  const { content } = useSiteContent();
+  const { tileCollection } = content;
+  const tile = tileCollection.find((t) => t.slug === slug) ?? tileCollection[0];
+
+  if (!tile) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-16 text-center text-sm text-[#66585A]">
+        Tile material not found.
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
@@ -381,51 +404,91 @@ export function TileDetailPage({
 }
 
 export function TilesCraftsProjectsPage({ onNavigate }: SubPageProps) {
+  const { content } = useSiteContent();
+  const { tilesHome } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        Our portfolio
+        {tilesHome.portfolioEyebrow}
       </p>
       <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
-        Spaces, thoughtfully finished.
+        {tilesHome.portfolioTitle}
       </h1>
 
-      <div className="mt-10 bg-white border border-[#271316]/12 p-12 sm:p-16 text-center">
-        <h2 className="font-serif text-3xl text-[#271316] font-normal">
-          Our next chapter is taking shape.
-        </h2>
-        <p className="mt-2.5 text-sm text-[#66585A]">
-          Completed project photography will be shared here.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <a
-            href="/tiles-crafts/contact"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigate('/tiles-crafts/contact');
-            }}
-            className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full bg-[#681420] text-white text-xs font-medium"
-          >
-            <span>Discuss your project</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </a>
-          <a
-            href="/tiles-crafts/book-survey"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigate('/tiles-crafts/book-survey');
-            }}
-            className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full border border-[#271316]/25 text-xs font-medium text-[#271316]"
-          >
-            <span>Book a Site Survey</span>
-          </a>
+      {tilesHome.portfolioProjects.length > 0 ? (
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+          {tilesHome.portfolioProjects.map((project) => (
+            <article
+              key={project.id}
+              className="bg-white border border-[#271316]/12 overflow-hidden"
+            >
+              <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
+                <SafeImage
+                  src={project.image}
+                  alt={project.title}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="p-6">
+                <p className="text-[10px] uppercase tracking-[0.14em] text-[#771926] font-medium">
+                  {project.category}
+                  {project.location ? ` · ${project.location}` : ''}
+                  {project.year ? ` · ${project.year}` : ''}
+                </p>
+                <h2 className="font-serif text-2xl text-[#271316] font-normal mt-1">
+                  {project.title}
+                </h2>
+                {project.summary && (
+                  <p className="mt-2 text-xs text-[#66585A] leading-relaxed">
+                    {project.summary}
+                  </p>
+                )}
+              </div>
+            </article>
+          ))}
         </div>
-      </div>
+      ) : (
+        <div className="mt-10 bg-white border border-[#271316]/12 p-12 sm:p-16 text-center">
+          <h2 className="font-serif text-3xl text-[#271316] font-normal">
+            {tilesHome.portfolioEmptyTitle}
+          </h2>
+          <p className="mt-2.5 text-sm text-[#66585A]">
+            {tilesHome.portfolioEmptySubtitle}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <a
+              href="/tiles-crafts/contact"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/tiles-crafts/contact');
+              }}
+              className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full bg-[#681420] text-white text-xs font-medium"
+            >
+              <span>Discuss your project</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </a>
+            <a
+              href="/tiles-crafts/book-survey"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/tiles-crafts/book-survey');
+              }}
+              className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full border border-[#271316]/25 text-xs font-medium text-[#271316]"
+            >
+              <span>{tilesHome.primaryCtaLabel}</span>
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 export function TilesCraftsProcessPage({ onNavigate }: SubPageProps) {
+  const { content } = useSiteContent();
+  const { processSteps, tilesHome } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
@@ -440,7 +503,7 @@ export function TilesCraftsProcessPage({ onNavigate }: SubPageProps) {
       </p>
 
       <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {INSTALLATION_PROCESS.map((item) => (
+        {processSteps.map((item) => (
           <div key={item.step} className="bg-white border border-[#271316]/12 p-7">
             <div className="font-serif text-4xl text-[#771926] tabular-nums">{item.step}</div>
             <h2 className="font-serif text-2xl text-[#271316] font-normal mt-3">
@@ -460,7 +523,7 @@ export function TilesCraftsProcessPage({ onNavigate }: SubPageProps) {
           }}
           className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#681420] hover:bg-[#7A1A27] text-white text-xs font-medium"
         >
-          <span>Book a Site Survey</span>
+          <span>{tilesHome.primaryCtaLabel}</span>
           <ArrowUpRight className="w-4 h-4" />
         </a>
       </div>
@@ -469,39 +532,23 @@ export function TilesCraftsProcessPage({ onNavigate }: SubPageProps) {
 }
 
 export function TilesCraftsAboutPage({ onNavigate }: SubPageProps) {
+  const { content } = useSiteContent();
+  const { tilesHome } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        About Tiles Crafts
+        {tilesHome.aboutEyebrow}
       </p>
       <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
-        Craftsmanship That Transforms Spaces
+        {tilesHome.aboutHeadline}
       </h1>
       <p className="mt-4 text-base text-[#66585A] max-w-3xl leading-relaxed">
-        Tiles Crafts is dedicated to delivering professional tile installation and architectural
-        surface solutions. We focus on precision, quality workmanship, detailed finishing, and
-        customer satisfaction.
+        {tilesHome.aboutSummary}
       </p>
 
       <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6">
-        {[
-          {
-            title: 'Our Mission',
-            text: 'Deliver carefully planned surface installation with precise alignment and thoughtful finishing.',
-          },
-          {
-            title: 'Our Vision',
-            text: 'Create enduring architectural spaces through quality workmanship and considered material choices.',
-          },
-          {
-            title: 'Quality Commitment',
-            text: 'Careful substrate preparation, accurate installation and a final inspection at handover.',
-          },
-          {
-            title: 'Professional Workmanship',
-            text: 'Attention to tile layout, joints, corners and the details that bring a space together.',
-          },
-        ].map((card) => (
+        {tilesHome.aboutCards.map((card) => (
           <div key={card.title} className="bg-white border border-[#271316]/12 p-7">
             <h2 className="font-serif text-2xl text-[#271316] font-normal">{card.title}</h2>
             <p className="mt-2.5 text-sm text-[#66585A] leading-relaxed">{card.text}</p>
@@ -511,11 +558,11 @@ export function TilesCraftsAboutPage({ onNavigate }: SubPageProps) {
 
       <div className="mt-10 bg-[#681420] text-white p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
-          <h2 className="font-serif text-3xl font-normal">Why Choose Us</h2>
+          <h2 className="font-serif text-3xl font-normal">{tilesHome.whyChooseUsTitle}</h2>
           <ul className="mt-3 space-y-1.5 text-sm text-white/85">
-            <li>• Precision layout and alignment</li>
-            <li>• Detailed architectural finishing</li>
-            <li>• Clear planning and careful handover</li>
+            {tilesHome.whyChooseUsPoints.map((pt) => (
+              <li key={pt}>• {pt}</li>
+            ))}
           </ul>
         </div>
         <a
@@ -535,29 +582,75 @@ export function TilesCraftsAboutPage({ onNavigate }: SubPageProps) {
 }
 
 export function TilesCraftsTeamPage({ onNavigate }: SubPageProps) {
+  const { content } = useSiteContent();
+  const { tilesHome, company } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        Our Team
+        {tilesHome.teamEyebrow}
       </p>
       <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
-        The people behind the work.
+        {tilesHome.teamHeadline}
       </h1>
 
-      <div className="mt-10 bg-white border border-[#271316]/12 p-12 text-center">
-        <p className="text-sm text-[#66585A]">Team profiles will be shared here shortly.</p>
-        <a
-          href="/leadership"
-          onClick={(e) => {
-            e.preventDefault();
-            onNavigate('/leadership');
-          }}
-          className="inline-flex items-center gap-1.5 mt-5 text-xs font-medium text-[#771926] hover:underline"
-        >
-          <span>View LAALDEEN &amp; SON&apos;S Leadership</span>
-          <ArrowUpRight className="w-3.5 h-3.5" />
-        </a>
-      </div>
+      {tilesHome.teamMembers.length > 0 ? (
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {tilesHome.teamMembers.map((member) => (
+            <article
+              key={member.id}
+              className="bg-white border border-[#271316]/12 overflow-hidden flex flex-col justify-between"
+            >
+              <div>
+                {member.photo && (
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
+                    <SafeImage
+                      src={member.photo}
+                      alt={member.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="p-6">
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-[#771926] font-medium">
+                    {member.role}
+                  </p>
+                  <h2 className="font-serif text-2xl text-[#271316] font-normal mt-1">
+                    {member.name}
+                  </h2>
+                  {member.bio && (
+                    <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{member.bio}</p>
+                  )}
+                  {member.phone && (
+                    <a
+                      href={buildPhoneTel(member.phone)}
+                      className="inline-flex items-center gap-1.5 mt-4 text-xs font-medium text-[#271316] hover:text-[#771926] tabular-nums"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>{member.phone}</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-10 bg-white border border-[#271316]/12 p-12 text-center">
+          <p className="text-sm text-[#66585A]">{tilesHome.teamEmptyText}</p>
+          <a
+            href="/leadership"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/leadership');
+            }}
+            className="inline-flex items-center gap-1.5 mt-5 text-xs font-medium text-[#771926] hover:underline"
+          >
+            <span>View {company.parentName} Leadership</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      )}
     </div>
   );
 }
@@ -795,18 +888,19 @@ export function TileCalculatorPage({ onNavigate }: SubPageProps) {
 }
 
 export function TileFixingRatesPage() {
+  const { content } = useSiteContent();
+  const { tilesHome } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        Tiles Crafts · Installation Pricing
+        {tilesHome.ratesEyebrow}
       </p>
       <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
-        Tile Fixing Rates in Pakistan
+        {tilesHome.ratesHeadline}
       </h1>
       <p className="mt-3 text-sm text-[#66585A] max-w-3xl leading-relaxed mb-10">
-        Installation rates depend on tile size, material, substrate condition, cutting,
-        waterproofing, access and project location. A written quotation follows site assessment; no
-        unverified price is advertised.
+        {tilesHome.ratesSummary}
       </p>
 
       <EnquiryForm submitLabel="Submit Enquiry" />
@@ -815,17 +909,19 @@ export function TileFixingRatesPage() {
 }
 
 export function ForProfessionalsPage() {
+  const { content } = useSiteContent();
+  const { tilesHome } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        Contact Tiles Crafts
+        {tilesHome.professionalsEyebrow}
       </p>
       <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
-        A beautiful finish starts here.
+        {tilesHome.professionalsHeadline}
       </h1>
       <p className="mt-3 text-sm text-[#66585A] mb-10">
-        Dedicated technical execution teams for Architects, Interior Studios &amp; Property Developers.
-        Tell us about your project and our team will discuss the next steps with you.
+        {tilesHome.professionalsSummary}
       </p>
 
       <EnquiryForm submitLabel="Submit Enquiry" />
@@ -834,7 +930,17 @@ export function ForProfessionalsPage() {
 }
 
 export function CityTileFixingPage({ citySlug }: { citySlug: string }) {
-  const city = CITIES_DATA.find((c) => c.slug === citySlug) ?? CITIES_DATA[0];
+  const { content } = useSiteContent();
+  const { cities } = content;
+  const city = cities.find((c) => c.slug === citySlug) ?? cities[0];
+
+  if (!city) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-16 text-center text-sm text-[#66585A]">
+        City page not found.
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">

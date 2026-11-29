@@ -54,3 +54,10 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_admin_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `site_content` (
+  `id` VARCHAR(32) NOT NULL,
+  `content_json` LONGTEXT NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

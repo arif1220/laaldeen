@@ -10,14 +10,12 @@ import {
   Clock,
   ShieldCheck,
 } from 'lucide-react';
+import { useSiteContent } from '../context/SiteContentContext';
 import {
-  COMPANY_INFO,
-  IMAGES,
-  LAALDEEN_HERO_SLIDES,
-  LAALDEEN_LEADERSHIP,
-  LAALDEEN_NEWS,
-  LAALDEEN_SERVICES,
-} from '../data/siteData';
+  DEFAULT_IMAGES,
+  buildPhoneTel,
+  buildWhatsAppUrl,
+} from '../data/siteContentSchema';
 import { SafeImage } from '../components/SafeImage';
 import { EnquiryForm } from '../components/EnquiryForm';
 import {
@@ -35,8 +33,27 @@ interface LaaldeenPageProps {
 }
 
 export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
+  const { content } = useSiteContent();
+  const { laaldeen, company, tilesHome } = content;
+  const slides = laaldeen.heroSlides.length > 0
+    ? laaldeen.heroSlides
+    : [
+        {
+          id: 'default',
+          headline: 'BUILDING EXCELLENCE.\nCREATING LEGACIES.',
+          subtitle: company.parentTagline,
+          image: DEFAULT_IMAGES.heroVilla,
+        },
+      ];
+
   const [slideIndex, setSlideIndex] = useState(0);
-  const currentSlide = LAALDEEN_HERO_SLIDES[slideIndex];
+  const safeSlideIndex = slideIndex % slides.length;
+  const currentSlide = slides[safeSlideIndex];
+
+  const whatsappLaaldeen = buildWhatsAppUrl(
+    company.whatsappDigits,
+    `Assalam o Alaikum, I would like to discuss a project with ${company.parentName}.`
+  );
 
   const handleLink = (e: React.MouseEvent, path: string) => {
     e.preventDefault();
@@ -44,20 +61,25 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
   };
 
   const prevSlide = () => {
-    setSlideIndex((i) => (i - 1 + LAALDEEN_HERO_SLIDES.length) % LAALDEEN_HERO_SLIDES.length);
+    setSlideIndex((i) => (i - 1 + slides.length) % slides.length);
   };
 
   const nextSlide = () => {
-    setSlideIndex((i) => (i + 1) % LAALDEEN_HERO_SLIDES.length);
+    setSlideIndex((i) => (i + 1) % slides.length);
   };
+
+  const projectThumbnails =
+    tilesHome.portfolioProjects.length > 0
+      ? tilesHome.portfolioProjects.slice(0, 3).map((p) => p.image || DEFAULT_IMAGES.heroVilla)
+      : laaldeen.gallery.slice(0, 3).map((g) => g.src);
 
   return (
     <div className="bg-[#FCFBF9] text-[#271316]">
-      {/* Hero Slider matching Reference Screenshot */}
+      {/* Hero Slider */}
       <section className="relative min-h-[680px] lg:min-h-[760px] flex items-center overflow-hidden bg-[#3B0A11]">
         <SafeImage
           src={currentSlide.image}
-          alt="LAALDEEN & SON'S architectural construction"
+          alt={`${company.parentName} architectural construction`}
           loading="eager"
           className="absolute inset-0 w-full h-full object-cover"
         />
@@ -66,23 +88,27 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
           className="absolute inset-0 bg-gradient-to-r from-[#4A0D16]/90 via-[#4A0D16]/55 to-transparent"
         />
 
-        <button
-          type="button"
-          onClick={prevSlide}
-          aria-label="Previous slide"
-          className="hidden sm:inline-flex absolute left-4 lg:left-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full border border-white/35 text-white hover:bg-white/15 items-center justify-center transition-colors"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
+        {slides.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={prevSlide}
+              aria-label="Previous slide"
+              className="hidden sm:inline-flex absolute left-4 lg:left-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full border border-white/35 text-white hover:bg-white/15 items-center justify-center transition-colors"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
 
-        <button
-          type="button"
-          onClick={nextSlide}
-          aria-label="Next slide"
-          className="hidden sm:inline-flex absolute right-4 lg:right-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full border border-white/35 text-white hover:bg-white/15 items-center justify-center transition-colors"
-        >
-          <ChevronRight className="w-5 h-5" />
-        </button>
+            <button
+              type="button"
+              onClick={nextSlide}
+              aria-label="Next slide"
+              className="hidden sm:inline-flex absolute right-4 lg:right-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full border border-white/35 text-white hover:bg-white/15 items-center justify-center transition-colors"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </>
+        )}
 
         <div className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-12 pt-28 pb-20">
           <div className="max-w-4xl">
@@ -128,19 +154,21 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
         </div>
 
         {/* Slide Indicators */}
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
-          {LAALDEEN_HERO_SLIDES.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-label={`Show slide ${idx + 1}`}
-              onClick={() => setSlideIndex(idx)}
-              className={`h-2 rounded-full transition-all ${
-                idx === slideIndex ? 'w-7 bg-white' : 'w-2 border border-white/60 bg-transparent'
-              }`}
-            />
-          ))}
-        </div>
+        {slides.length > 1 && (
+          <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
+            {slides.map((s, idx) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-label={`Show slide ${idx + 1}`}
+                onClick={() => setSlideIndex(idx)}
+                className={`h-2 rounded-full transition-all ${
+                  idx === safeSlideIndex ? 'w-7 bg-white' : 'w-2 border border-white/60 bg-transparent'
+                }`}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Value Pillars Bar */}
@@ -148,19 +176,19 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
           <div className="flex items-center gap-2.5">
             <Award className="w-4 h-4 text-white/80 shrink-0" />
-            <span>Architectural Excellence</span>
+            <span>{laaldeen.valuePillars[0] ?? 'Architectural Excellence'}</span>
           </div>
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-4 h-4 text-white/80 shrink-0" />
-            <span>Superior Craftsmanship</span>
+            <span>{laaldeen.valuePillars[1] ?? 'Superior Craftsmanship'}</span>
           </div>
           <div className="flex items-center gap-2.5">
             <Clock className="w-4 h-4 text-white/80 shrink-0" />
-            <span>On-Time Delivery</span>
+            <span>{laaldeen.valuePillars[2] ?? 'On-Time Delivery'}</span>
           </div>
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-white/80 shrink-0" />
-            <span>Dedicated Support</span>
+            <span>{laaldeen.valuePillars[3] ?? 'Dedicated Support'}</span>
           </div>
         </div>
       </section>
@@ -169,21 +197,19 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
       <section className="py-16 lg:py-20 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="bg-white border border-[#271316]/12 p-7">
-            <h2 className="font-serif text-3xl text-[#271316] font-normal">Our Achievements</h2>
-            <p className="mt-1.5 text-xs text-[#66585A]">Building a better tomorrow together.</p>
+            <h2 className="font-serif text-3xl text-[#271316] font-normal">
+              {laaldeen.achievementsTitle}
+            </h2>
+            <p className="mt-1.5 text-xs text-[#66585A]">{laaldeen.achievementsSubtitle}</p>
             <div className="mt-6 grid grid-cols-3 gap-3 text-center">
-              <div className="p-3 bg-[#FCFBF9] border border-[#271316]/10">
-                <div className="font-serif text-2xl text-[#681420] tabular-nums">250+</div>
-                <div className="text-[11px] text-[#66585A] mt-1">Projects</div>
-              </div>
-              <div className="p-3 bg-[#FCFBF9] border border-[#271316]/10">
-                <div className="font-serif text-2xl text-[#681420] tabular-nums">500+</div>
-                <div className="text-[11px] text-[#66585A] mt-1">Happy Clients</div>
-              </div>
-              <div className="p-3 bg-[#FCFBF9] border border-[#271316]/10">
-                <div className="font-serif text-2xl text-[#681420] tabular-nums">10+</div>
-                <div className="text-[11px] text-[#66585A] mt-1">Years Experience</div>
-              </div>
+              {laaldeen.achievements.map((metric) => (
+                <div key={metric.label} className="p-3 bg-[#FCFBF9] border border-[#271316]/10">
+                  <div className="font-serif text-2xl text-[#681420] tabular-nums">
+                    {metric.value}
+                  </div>
+                  <div className="text-[11px] text-[#66585A] mt-1">{metric.label}</div>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -194,9 +220,9 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
                 Explore our finest architectural work.
               </p>
               <div className="mt-5 grid grid-cols-3 gap-2">
-                {[IMAGES.heroVilla, IMAGES.heroInterior, IMAGES.bookmatchedWall].map((img, i) => (
+                {projectThumbnails.map((img, i) => (
                   <div key={i} className="aspect-square overflow-hidden bg-[#ECE6DF]">
-                    <SafeImage src={img} alt="Project" className="w-full h-full object-cover" />
+                    <SafeImage src={img} alt="Project showcase" className="w-full h-full object-cover" />
                   </div>
                 ))}
               </div>
@@ -214,11 +240,28 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
           <div className="bg-white border border-[#271316]/12 p-7 flex flex-col justify-between">
             <div>
               <h2 className="font-serif text-3xl text-[#271316] font-normal">
-                What Our Clients Say
+                {laaldeen.testimonialsTitle}
               </h2>
-              <p className="mt-2 text-sm text-[#66585A] leading-relaxed">
-                Worked with us? We&rsquo;d love to hear from you.
-              </p>
+              {laaldeen.testimonials.length > 0 ? (
+                <div className="mt-3 space-y-3">
+                  {laaldeen.testimonials.slice(0, 2).map((t) => (
+                    <blockquote
+                      key={t.id}
+                      className="text-xs text-[#271316] bg-[#FCFBF9] border border-[#271316]/10 p-3 leading-relaxed"
+                    >
+                      &ldquo;{t.quote}&rdquo;
+                      <footer className="mt-1.5 text-[11px] font-medium text-[#771926]">
+                        {t.clientName}
+                        {t.roleOrProject ? ` · ${t.roleOrProject}` : ''}
+                      </footer>
+                    </blockquote>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-[#66585A] leading-relaxed">
+                  {laaldeen.testimonialsEmptyText}
+                </p>
+              )}
             </div>
             <a
               href="/contact"
@@ -260,10 +303,11 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
       <section className="py-16 lg:py-24 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-6 space-y-4">
-            <h2 className="font-serif text-4xl text-[#271316] font-normal">About Our Company</h2>
+            <h2 className="font-serif text-4xl text-[#271316] font-normal">
+              {laaldeen.aboutHeadline}
+            </h2>
             <p className="text-sm sm:text-base text-[#66585A] leading-relaxed">
-              LAALDEEN &amp; SON&apos;S is a premier construction and architectural firm, committed
-              to delivering innovative designs, superior quality and timeless structures.
+              {laaldeen.aboutSummary}
             </p>
             <a
               href="/about"
@@ -276,8 +320,8 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
           </div>
           <div className="lg:col-span-6 aspect-[4/3] overflow-hidden bg-[#ECE6DF]">
             <SafeImage
-              src={IMAGES.heroVilla}
-              alt="Architectural design"
+              src={laaldeen.aboutImage || DEFAULT_IMAGES.heroVilla}
+              alt={laaldeen.aboutHeadline}
               className="w-full h-full object-cover"
             />
           </div>
@@ -288,8 +332,17 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
       <section className="py-16 border-t border-[#271316]/10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="font-serif text-4xl text-[#271316] font-normal mb-8">Our Leadership</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {LAALDEEN_LEADERSHIP.map((leader) => (
-            <div key={leader.name} className="bg-white border border-[#271316]/12 p-7">
+          {laaldeen.leadership.map((leader) => (
+            <div key={leader.id} className="bg-white border border-[#271316]/12 p-7">
+              {leader.photo && (
+                <div className="aspect-[16/10] w-full overflow-hidden bg-[#ECE6DF] mb-4">
+                  <SafeImage
+                    src={leader.photo}
+                    alt={leader.name}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
               <p className="text-xs uppercase tracking-[0.14em] text-[#771926] font-medium">
                 {leader.role}
               </p>
@@ -300,14 +353,14 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
               <p className="mt-3 text-sm font-medium text-[#271316] tabular-nums">{leader.phone}</p>
               <div className="mt-5 flex gap-3">
                 <a
-                  href={leader.tel}
+                  href={buildPhoneTel(leader.phone)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#271316]/20 text-xs font-medium text-[#271316] hover:border-[#681420]"
                 >
                   <Phone className="w-3.5 h-3.5" />
                   <span>Call</span>
                 </a>
                 <a
-                  href={COMPANY_INFO.whatsappLaaldeen}
+                  href={whatsappLaaldeen}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#681420] text-white text-xs font-medium"
@@ -325,33 +378,27 @@ export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
 }
 
 export function LaaldeenAboutPage({ onNavigate }: LaaldeenPageProps) {
+  const { content } = useSiteContent();
+  const { company, laaldeen } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        LAALDEEN &amp; SON&apos;S
+        {company.parentName}
       </p>
       <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
-        Building Excellence. Creating Legacies.
+        {company.parentTagline}
       </h1>
       <p className="mt-4 text-base text-[#66585A] max-w-3xl leading-relaxed">
-        LAALDEEN &amp; SON&apos;S is a premier construction and architectural firm, committed to
-        delivering innovative designs, superior quality and timeless structures across Pakistan.
-        Through our specialized architectural surfaces division, Tiles Crafts, we pair structural
-        construction with precision stone and large-format porcelain finishing.
+        {laaldeen.aboutExtendedSummary}
       </p>
       <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-6">
-        <div className="bg-white border border-[#271316]/12 p-6">
-          <div className="font-serif text-4xl text-[#681420] tabular-nums">250+</div>
-          <p className="text-xs text-[#66585A] mt-1">Completed Residential &amp; Commercial Projects</p>
-        </div>
-        <div className="bg-white border border-[#271316]/12 p-6">
-          <div className="font-serif text-4xl text-[#681420] tabular-nums">500+</div>
-          <p className="text-xs text-[#66585A] mt-1">Happy Clients &amp; Returning Developers</p>
-        </div>
-        <div className="bg-white border border-[#271316]/12 p-6">
-          <div className="font-serif text-4xl text-[#681420] tabular-nums">10+</div>
-          <p className="text-xs text-[#66585A] mt-1">Years of Engineering Leadership</p>
-        </div>
+        {laaldeen.achievements.map((metric) => (
+          <div key={metric.label} className="bg-white border border-[#271316]/12 p-6">
+            <div className="font-serif text-4xl text-[#681420] tabular-nums">{metric.value}</div>
+            <p className="text-xs text-[#66585A] mt-1">{metric.aboutDetail || metric.label}</p>
+          </div>
+        ))}
       </div>
       <div className="mt-10">
         <a
@@ -371,16 +418,19 @@ export function LaaldeenAboutPage({ onNavigate }: LaaldeenPageProps) {
 }
 
 export function LaaldeenServicesPage({ onNavigate }: LaaldeenPageProps) {
+  const { content } = useSiteContent();
+  const { company, laaldeen } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        LAALDEEN &amp; SON&apos;S · Services
+        {company.parentName} · Services
       </p>
       <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
         Architecture, Construction &amp; Interior Execution
       </h1>
       <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-        {LAALDEEN_SERVICES.map((svc) => (
+        {laaldeen.services.map((svc) => (
           <article key={svc.slug} className="bg-white border border-[#271316]/12 overflow-hidden">
             <div className="aspect-[4/3] overflow-hidden bg-[#ECE6DF]">
               <SafeImage src={svc.image} alt={svc.title} className="w-full h-full object-cover" />
@@ -408,14 +458,8 @@ export function LaaldeenServicesPage({ onNavigate }: LaaldeenPageProps) {
 }
 
 export function LaaldeenGalleryPage() {
-  const gallery = [
-    { src: IMAGES.heroVilla, title: 'Contemporary Stone & Glass Villa' },
-    { src: IMAGES.heroInterior, title: 'Formal Lounge Marble Flooring' },
-    { src: IMAGES.bookmatchedWall, title: 'Book-Matched Calacatta Lobby' },
-    { src: IMAGES.bathroomMarble, title: 'Minimalist Slate & Travertine Bath' },
-    { src: IMAGES.floorMarble, title: 'Seamless Living Room Porcelain' },
-    { src: IMAGES.laserInstall, title: 'Laser-Aligned Porcelain Slab Fixing' },
-  ];
+  const { content } = useSiteContent();
+  const { laaldeen } = content;
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
@@ -426,8 +470,8 @@ export function LaaldeenGalleryPage() {
         Architectural &amp; Surface Gallery
       </h1>
       <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {gallery.map((item) => (
-          <figure key={item.title} className="bg-white border border-[#271316]/12 overflow-hidden">
+        {laaldeen.gallery.map((item) => (
+          <figure key={item.id} className="bg-white border border-[#271316]/12 overflow-hidden">
             <div className="aspect-[4/3] overflow-hidden">
               <SafeImage src={item.src} alt={item.title} className="w-full h-full object-cover" />
             </div>
@@ -442,6 +486,13 @@ export function LaaldeenGalleryPage() {
 }
 
 export function LaaldeenLeadershipPage() {
+  const { content } = useSiteContent();
+  const { company, laaldeen } = content;
+  const whatsappLaaldeen = buildWhatsAppUrl(
+    company.whatsappDigits,
+    `Assalam o Alaikum, I would like to discuss a project with ${company.parentName}.`
+  );
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
@@ -451,8 +502,17 @@ export function LaaldeenLeadershipPage() {
         Guided by Accountability &amp; Craft
       </h1>
       <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-8">
-        {LAALDEEN_LEADERSHIP.map((leader) => (
-          <div key={leader.name} className="bg-white border border-[#271316]/12 p-8">
+        {laaldeen.leadership.map((leader) => (
+          <div key={leader.id} className="bg-white border border-[#271316]/12 p-8">
+            {leader.photo && (
+              <div className="aspect-[16/10] w-full overflow-hidden bg-[#ECE6DF] mb-4">
+                <SafeImage
+                  src={leader.photo}
+                  alt={leader.name}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
             <p className="text-xs uppercase tracking-[0.14em] text-[#771926] font-medium">
               {leader.role}
             </p>
@@ -460,13 +520,13 @@ export function LaaldeenLeadershipPage() {
             <p className="mt-3 text-sm text-[#66585A] leading-relaxed">{leader.bio}</p>
             <div className="mt-5 flex items-center gap-3">
               <a
-                href={leader.tel}
+                href={buildPhoneTel(leader.phone)}
                 className="px-4 py-2 rounded-full border border-[#271316]/20 text-xs font-medium tabular-nums"
               >
                 {leader.phone}
               </a>
               <a
-                href={COMPANY_INFO.whatsappLaaldeen}
+                href={whatsappLaaldeen}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-4 py-2 rounded-full bg-[#681420] text-white text-xs font-medium"
@@ -482,6 +542,9 @@ export function LaaldeenLeadershipPage() {
 }
 
 export function LaaldeenNewsPage() {
+  const { content } = useSiteContent();
+  const { laaldeen } = content;
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
@@ -491,13 +554,20 @@ export function LaaldeenNewsPage() {
         Engineering Insights &amp; Updates
       </h1>
       <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
-        {LAALDEEN_NEWS.map((post) => (
-          <article key={post.id} className="bg-white border border-[#271316]/12 p-6">
-            <p className="text-[11px] text-[#66585A]">
-              {post.category} · {post.date}
-            </p>
-            <h2 className="font-serif text-2xl text-[#271316] font-normal mt-2">{post.title}</h2>
-            <p className="mt-3 text-xs text-[#66585A] leading-relaxed">{post.excerpt}</p>
+        {laaldeen.news.map((post) => (
+          <article key={post.id} className="bg-white border border-[#271316]/12 overflow-hidden">
+            {post.image && (
+              <div className="aspect-[16/10] overflow-hidden bg-[#ECE6DF]">
+                <SafeImage src={post.image} alt={post.title} className="w-full h-full object-cover" />
+              </div>
+            )}
+            <div className="p-6">
+              <p className="text-[11px] text-[#66585A]">
+                {post.category} · {post.date}
+              </p>
+              <h2 className="font-serif text-2xl text-[#271316] font-normal mt-2">{post.title}</h2>
+              <p className="mt-3 text-xs text-[#66585A] leading-relaxed">{post.excerpt}</p>
+            </div>
           </article>
         ))}
       </div>
@@ -505,11 +575,12 @@ export function LaaldeenNewsPage() {
   );
 }
 
-export function LaaldeenContactPage({ title = 'Contact LAALDEEN & SON\'S' }: { title?: string }) {
+export function LaaldeenContactPage({ title = "Contact LAALDEEN & SON'S" }: { title?: string }) {
+  const { content } = useSiteContent();
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        LAALDEEN &amp; SON&apos;S
+        {content.company.parentName}
       </p>
       <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2 mb-8">
         {title}
@@ -775,8 +846,8 @@ export function SignInPage({
 
         {mode === 'signup' && needsSetup && !loadingStatus && (
           <p className="mt-3 text-xs text-[#66585A] leading-relaxed">
-            First-run setup: create your owner admin credentials to manage site survey enquiries
-            and newsletter subscribers.
+            First-run setup: create your owner admin credentials to manage site survey enquiries,
+            newsletter subscribers, and website content.
           </p>
         )}
 
@@ -926,18 +997,19 @@ export function SignInPage({
 }
 
 export function LegalPage({ mode }: { mode: 'privacy' | 'terms' }) {
+  const { content } = useSiteContent();
+  const { company, legal } = content;
+
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-4">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        LAALDEEN &amp; SON&apos;S · Tiles Crafts
+        {company.parentName} · {company.subBrandName}
       </p>
       <h1 className="font-serif text-4xl text-[#271316] font-normal">
         {mode === 'privacy' ? 'Privacy Policy' : 'Terms & Conditions'}
       </h1>
-      <p className="text-sm text-[#66585A] leading-relaxed">
-        {mode === 'privacy'
-          ? "Contact information and project photographs submitted via our site survey and consultation forms are used exclusively by LAALDEEN & SON'S and Tiles Crafts to coordinate site visits, prepare written installation estimates, and deliver requested architectural services."
-          : "All tile quantity estimates generated by the Tile Calculator are indicative planning figures. Final material requirements, substrate preparation scope, and written installation quotations are issued only following an on-site engineering survey."}
+      <p className="text-sm text-[#66585A] leading-relaxed whitespace-pre-line">
+        {mode === 'privacy' ? legal.privacyText : legal.termsText}
       </p>
     </div>
   );

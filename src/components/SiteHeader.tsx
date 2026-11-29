@@ -7,7 +7,9 @@ import {
   Menu,
   X,
 } from 'lucide-react';
-import { COMPANY_INFO } from '../data/siteData';
+import { useSiteContent } from '../context/SiteContentContext';
+import { buildPhoneTel, buildWhatsAppUrl } from '../data/siteContentSchema';
+import { resolveMediaUrl } from '../utils/apiClient';
 
 interface SiteHeaderProps {
   currentPath: string;
@@ -16,7 +18,20 @@ interface SiteHeaderProps {
   overlayParentHeader?: boolean;
 }
 
-function LaaldeenCrest() {
+function LaaldeenCrest({ logoUrl, brandName }: { logoUrl?: string; brandName: string }) {
+  const safeLogo = resolveMediaUrl(logoUrl);
+  if (safeLogo) {
+    return (
+      <div className="w-10 h-10 border border-white/25 bg-white/95 flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden p-0.5">
+        <img
+          src={safeLogo}
+          alt={`${brandName} logo`}
+          className="w-full h-full object-contain"
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="w-9 h-9 border border-white/25 bg-[#6E1722] flex flex-col items-center justify-center shrink-0 rounded-[2px]">
       <svg
@@ -67,6 +82,18 @@ export function SiteHeader({
   overlayParentHeader = false,
 }: SiteHeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { content } = useSiteContent();
+  const { company, tilesHome } = content;
+
+  const phonePrimaryTel = buildPhoneTel(company.phonePrimary);
+  const whatsappLaaldeen = buildWhatsAppUrl(
+    company.whatsappDigits,
+    `Assalam o Alaikum, I would like to discuss a project with ${company.parentName}.`
+  );
+  const whatsappTilesCrafts = buildWhatsAppUrl(
+    company.whatsappDigits,
+    `Hello ${company.subBrandName}, I am interested in your tile installation services. Please provide more information.`
+  );
 
   const handleLinkClick = (e: React.MouseEvent, path: string) => {
     e.preventDefault();
@@ -102,22 +129,22 @@ export function SiteHeader({
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            aria-label="LAALDEEN & SON'S home"
+            aria-label={`${company.parentName} home`}
             className="flex items-center gap-3 shrink-0 group"
           >
-            <LaaldeenCrest />
+            <LaaldeenCrest logoUrl={company.logoUrl} brandName={company.parentName} />
             <div className="flex flex-col leading-tight">
               <span className="font-serif text-[13px] sm:text-sm tracking-[0.14em] text-white font-semibold whitespace-nowrap">
-                LAALDEEN &amp; SON&apos;S
+                {company.parentName}
               </span>
               <span className="text-[10px] text-white/75 tracking-wide whitespace-nowrap">
-                {COMPANY_INFO.parentTagline}
+                {company.parentTagline}
               </span>
             </div>
           </a>
 
           <nav
-            aria-label="LAALDEEN & SON'S Navigation"
+            aria-label={`${company.parentName} Navigation`}
             className="hidden xl:flex items-center gap-5 text-[11px] uppercase tracking-[0.14em] font-medium text-white/85"
           >
             {PARENT_NAV.map((item) => {
@@ -139,15 +166,15 @@ export function SiteHeader({
 
           <div className="flex items-center gap-2 shrink-0">
             <a
-              href={COMPANY_INFO.phonePrimaryTel}
+              href={phonePrimaryTel}
               aria-label="Call now"
-              title={`Call ${COMPANY_INFO.phonePrimary}`}
+              title={`Call ${company.phonePrimary}`}
               className="hidden sm:inline-flex w-8 h-8 items-center justify-center border border-white/25 text-white/90 hover:bg-white/10 transition-colors rounded-[2px]"
             >
               <Phone className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
             <a
-              href={COMPANY_INFO.whatsappLaaldeen}
+              href={whatsappLaaldeen}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="WhatsApp"
@@ -160,7 +187,7 @@ export function SiteHeader({
               href="/sign-in"
               onClick={(e) => handleLinkClick(e, '/sign-in')}
               aria-label="Sign in"
-              title="Client Portal Sign In"
+              title="Client & Admin Portal Sign In"
               className="hidden md:inline-flex w-8 h-8 items-center justify-center rounded-full bg-white text-[#410B13] hover:bg-white/90 transition-colors"
             >
               <User className="w-3.5 h-3.5" aria-hidden="true" />
@@ -199,15 +226,15 @@ export function SiteHeader({
               className="flex flex-col leading-tight min-w-0 shrink"
             >
               <span className="font-serif text-lg sm:text-[22px] tracking-[0.06em] text-white font-normal whitespace-nowrap">
-                TILES CRAFTS
+                {company.subBrandName}
               </span>
               <span className="hidden sm:block text-[9px] uppercase tracking-[0.12em] text-white/75 whitespace-nowrap">
-                Architectural surfaces · Laaldeen &amp; Son&rsquo;s
+                {company.subBrandSubtitle}
               </span>
             </a>
 
             <nav
-              aria-label="Tiles Crafts Navigation"
+              aria-label={`${company.subBrandName} Navigation`}
               className="hidden lg:flex items-center gap-5 text-[13px] font-normal text-white/85"
             >
               {SUB_BRAND_NAV.map((item) => {
@@ -234,7 +261,7 @@ export function SiteHeader({
               onClick={(e) => handleLinkClick(e, '/tiles-crafts/book-survey')}
               className="inline-flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#771926] hover:bg-[#8A1F2E] border border-white/20 text-white text-[11px] sm:text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
             >
-              <span>Book a Site Survey</span>
+              <span>{tilesHome.primaryCtaLabel}</span>
               <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
             </a>
           </div>
@@ -246,7 +273,7 @@ export function SiteHeader({
         <div className="xl:hidden fixed inset-0 z-50 bg-[#3B0A11]/95 text-white overflow-y-auto p-6">
           <div className="flex items-center justify-between border-b border-white/15 pb-4 mb-6">
             <span className="font-serif text-xl tracking-[0.08em]">
-              LAALDEEN &amp; SON&apos;S · TILES CRAFTS
+              {company.parentName} · {company.subBrandName}
             </span>
             <button
               type="button"
@@ -261,7 +288,7 @@ export function SiteHeader({
           <div className="space-y-6">
             <div>
               <p className="text-[11px] uppercase tracking-[0.16em] text-white/60 mb-3">
-                Tiles Crafts
+                {company.subBrandName}
               </p>
               <div className="grid grid-cols-1 gap-2">
                 {SUB_BRAND_NAV.map((item) => (
@@ -279,7 +306,7 @@ export function SiteHeader({
 
             <div>
               <p className="text-[11px] uppercase tracking-[0.16em] text-white/60 mb-3">
-                Laaldeen &amp; Son&apos;s Parent Firm
+                {company.parentName}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {PARENT_NAV.map((item) => (
@@ -297,19 +324,26 @@ export function SiteHeader({
 
             <div className="pt-4 flex flex-col gap-3">
               <a
+                href="/sign-in"
+                onClick={(e) => handleLinkClick(e, '/sign-in')}
+                className="w-full py-3 text-center rounded-full border border-white/30 text-white text-sm"
+              >
+                Client &amp; Admin Sign In
+              </a>
+              <a
                 href="/tiles-crafts/book-survey"
                 onClick={(e) => handleLinkClick(e, '/tiles-crafts/book-survey')}
                 className="w-full py-3 text-center rounded-full bg-white text-[#410B13] font-semibold text-sm"
               >
-                Book a Site Survey
+                {tilesHome.primaryCtaLabel}
               </a>
               <a
-                href={COMPANY_INFO.whatsappTilesCrafts}
+                href={whatsappTilesCrafts}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-3 text-center rounded-full border border-white/30 text-white text-sm"
               >
-                Chat on WhatsApp ({COMPANY_INFO.phonePrimary})
+                Chat on WhatsApp ({company.phonePrimary})
               </a>
             </div>
           </div>

@@ -22,7 +22,7 @@ if ($allowedOrigin !== '' && $reqOrigin !== '') {
     if (in_array($reqOrigin, $origins, true)) {
         header('Access-Control-Allow-Origin: ' . $reqOrigin);
         header('Access-Control-Allow-Headers: Content-Type, Authorization');
-        header('Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS');
+        header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
     }
 }
 
@@ -82,17 +82,19 @@ function readJsonDb(string $uploadDir): array
 {
     $path = jsonDbPath($uploadDir);
     if (!is_file($path)) {
-        return ['enquiries' => [], 'newsletter' => [], 'admin' => null];
+        return ['enquiries' => [], 'newsletter' => [], 'admin' => null, 'users' => [], 'siteContent' => null];
     }
     $raw = file_get_contents($path);
     $parsed = $raw !== false ? json_decode($raw, true) : null;
     if (!is_array($parsed)) {
-        return ['enquiries' => [], 'newsletter' => [], 'admin' => null];
+        return ['enquiries' => [], 'newsletter' => [], 'admin' => null, 'users' => [], 'siteContent' => null];
     }
     return [
         'enquiries' => is_array($parsed['enquiries'] ?? null) ? $parsed['enquiries'] : [],
         'newsletter' => is_array($parsed['newsletter'] ?? null) ? $parsed['newsletter'] : [],
         'admin' => is_array($parsed['admin'] ?? null) ? $parsed['admin'] : null,
+        'users' => is_array($parsed['users'] ?? null) ? $parsed['users'] : [],
+        'siteContent' => is_array($parsed['siteContent'] ?? null) ? $parsed['siteContent'] : null,
     ];
 }
 
@@ -1040,6 +1042,132 @@ if ($method === 'GET' && preg_match('#^/admin/uploads/([a-f0-9-]+\.(?:jpg|png|we
     header('Content-Length: ' . (string)filesize($resolved));
     readfile($resolved);
     exit;
+}
+
+function ensureCmsTable(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `site_content` (
+          `id` VARCHAR(32) NOT NULL,
+          `content_json` LONGTEXT NOT NULL,
+          `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (`id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+// Public: GET /api/content
+if ($method === 'GET' && $route === '/content') {
+    if ($pdo !== null) {
+        ensureCmsTable($pdo);
+        $stmt = $pdo->prepare('SELECT content_json FROM site_content WHERE id = ? LIMIT 1');
+        $stmt->execute(['main']);
+        $raw = $stmt->fetchColumn();
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+        respond(200, ['content' => is_array($decoded) ? $decoded : null]);
+    }
+    $state = readJsonDb($uploadDir);
+    respond(200, ['content' => $state['siteContent'] ?? null]);
+}
+
+// Public: GET /api/media/:filename (strictly cms- prefixed public CMS assets)
+if ($method === 'GET' && preg_match('#^/media/(cms-[a-f0-9-]+\.(?:jpg|png|webp))$#i', $route, $matches)) {
+    $clean = basename($matches[1]);
+    $realUploadDir = realpath($uploadDir);
+    if ($realUploadDir === false) {
+        respond(404, ['error' => 'Media file not found.']);
+    }
+    $resolved = realpath($realUploadDir . DIRECTORY_SEPARATOR . $clean);
+    if ($resolved === false || !str_starts_with($resolved, $realUploadDir . DIRECTORY_SEPARATOR) || !is_file($resolved)) {
+        respond(404, ['error' => 'Media file not found.']);
+    }
+    $ext = strtolower(pathinfo($resolved, PATHINFO_EXTENSION));
+    $mimeMap = ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+    header('Content-Type: ' . ($mimeMap[$ext] ?? 'application/octet-stream'));
+    header('Cache-Control: public, max-age=31536000, immutable');
+    header('Content-Length: ' . (string)filesize($resolved));
+    readfile($resolved);
+    exit;
+}
+
+// Admin: PUT /api/admin/content
+if ($method === 'PUT' && $route === '/admin/content') {
+    requireAdmin($sessionSecret);
+    $body = readJsonBody();
+    $payload = isset($body['content']) && is_array($body['content']) ? $body['content'] : $body;
+    if (!is_array($payload)) {
+        respond(400, ['error' => 'Invalid content payload.']);
+    }
+    if ($pdo !== null) {
+        ensureCmsTable($pdo);
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            respond(400, ['error' => 'Unable to encode content JSON.']);
+        }
+        $stmt = $pdo->prepare(
+            'INSERT INTO site_content (id, content_json) VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE content_json = VALUES(content_json)'
+        );
+        $stmt->execute(['main', $json]);
+        respond(200, ['content' => $payload]);
+    }
+    mutateJsonDb($uploadDir, static function (array &$state) use ($payload): void {
+        $state['siteContent'] = $payload;
+    });
+    respond(200, ['content' => $payload]);
+}
+
+// Admin: POST /api/admin/content/reset
+if ($method === 'POST' && $route === '/admin/content/reset') {
+    requireAdmin($sessionSecret);
+    if ($pdo !== null) {
+        ensureCmsTable($pdo);
+        $stmt = $pdo->prepare('DELETE FROM site_content WHERE id = ?');
+        $stmt->execute(['main']);
+        respond(200, ['content' => null]);
+    }
+    mutateJsonDb($uploadDir, static function (array &$state): void {
+        $state['siteContent'] = null;
+    });
+    respond(200, ['content' => null]);
+}
+
+// Admin: POST /api/admin/media
+if ($method === 'POST' && $route === '/admin/media') {
+    requireAdmin($sessionSecret);
+    $body = readJsonBody();
+    if (!is_string($body['dataBase64'] ?? null)) {
+        respond(400, ['error' => 'Invalid image payload.']);
+    }
+    $rawB64 = preg_replace('#^data:image/[a-zA-Z0-9+.-]+;base64,#', '', $body['dataBase64']) ?? '';
+    $bytes = base64_decode($rawB64, true);
+    if ($bytes === false || strlen($bytes) === 0 || strlen($bytes) > 5 * 1024 * 1024) {
+        respond(400, ['error' => 'Image must be between 1 byte and 5 MB.']);
+    }
+    $detected = detectMimeFromBytes($bytes);
+    $mimeToExt = [
+        'image/jpeg' => '.jpg',
+        'image/png' => '.png',
+        'image/webp' => '.webp',
+    ];
+    if ($detected === null || !isset($mimeToExt[$detected])) {
+        respond(400, ['error' => 'Only valid JPG, PNG, or WebP images are accepted.']);
+    }
+    $ext = $mimeToExt[$detected];
+    $safeName = 'cms-' . formatUuidV4() . $ext;
+    $realUploadDir = realpath($uploadDir);
+    if ($realUploadDir === false) {
+        respond(500, ['error' => 'Upload directory unavailable.']);
+    }
+    $targetPath = $realUploadDir . DIRECTORY_SEPARATOR . $safeName;
+    file_put_contents($targetPath, $bytes, LOCK_EX);
+    respond(201, [
+        'filename' => $safeName,
+        'url' => '/api/media/' . $safeName,
+        'originalName' => substr(basename((string)($body['name'] ?? ('media' . $ext))), 0, 120),
+        'mimeType' => $detected,
+        'sizeBytes' => strlen($bytes),
+    ]);
 }
 
 respond(404, ['error' => 'API route not found.']);

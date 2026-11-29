@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { ArrowUp, MessageCircle, ArrowUpRight, CheckCircle2 } from 'lucide-react';
-import { COMPANY_INFO, LAALDEEN_SERVICES } from '../data/siteData';
-import { subscribeNewsletter } from '../utils/apiClient';
+import { useSiteContent } from '../context/SiteContentContext';
+import { buildPhoneTel, buildWhatsAppUrl } from '../data/siteContentSchema';
+import { resolveMediaUrl, subscribeNewsletter } from '../utils/apiClient';
 
 interface SiteFooterProps {
   variant?: 'tiles-crafts' | 'laaldeen';
@@ -12,10 +13,20 @@ export function SiteFooter({
   variant = 'tiles-crafts',
   onNavigate,
 }: SiteFooterProps) {
+  const { content } = useSiteContent();
+  const { company, laaldeen } = content;
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterStatus, setNewsletterStatus] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+
+  const logoSrc = resolveMediaUrl(company.logoUrl);
+  const phonePrimaryTel = buildPhoneTel(company.phonePrimary);
+  const phoneSecondaryTel = buildPhoneTel(company.phoneSecondary);
+  const whatsappTilesCrafts = buildWhatsAppUrl(
+    company.whatsappDigits,
+    `Hello ${company.subBrandName}, I am interested in your tile installation services. Please provide more information.`
+  );
 
   useEffect(() => {
     const onScroll = () => setShowScrollTop(window.scrollY > 320);
@@ -62,18 +73,27 @@ export function SiteFooter({
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-10">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-10 pb-12 border-b border-white/15">
               <div>
-                <h2 className="font-serif text-2xl tracking-[0.06em] font-normal text-white">
-                  TILES CRAFTS
-                </h2>
+                <div className="flex items-center gap-3">
+                  {logoSrc && (
+                    <img
+                      src={logoSrc}
+                      alt={`${company.subBrandName} logo`}
+                      className="w-10 h-10 object-contain bg-white/95 rounded-[2px] p-0.5 shrink-0"
+                    />
+                  )}
+                  <h2 className="font-serif text-2xl tracking-[0.06em] font-normal text-white">
+                    {company.subBrandName}
+                  </h2>
+                </div>
                 <p className="mt-3 text-sm text-white/75 leading-relaxed max-w-xs">
-                  Precision, craftsmanship and considered architectural surfaces.
+                  {company.footerTaglineTilesCrafts}
                 </p>
                 <a
                   href="/laaldeen"
                   onClick={(e) => handleLink(e, '/laaldeen')}
                   className="inline-block mt-6 text-xs uppercase tracking-[0.14em] text-white/85 underline underline-offset-4 hover:text-white"
                 >
-                  LAALDEEN &amp; SON&rsquo;S
+                  {company.parentName}
                 </a>
               </div>
 
@@ -150,13 +170,13 @@ export function SiteFooter({
                   Let&rsquo;s discuss your space.
                 </h3>
                 <a
-                  href={COMPANY_INFO.phonePrimaryTel}
+                  href={phonePrimaryTel}
                   className="inline-block mt-3 text-sm font-medium text-white/90 hover:text-white tabular-nums"
                 >
-                  {COMPANY_INFO.phonePrimary}
+                  {company.phonePrimary}
                 </a>
                 <p className="mt-3 text-xs text-white/70 leading-relaxed max-w-sm">
-                  {COMPANY_INFO.address}
+                  {company.address}
                 </p>
                 <div className="mt-5 flex flex-wrap gap-3 text-xs text-white/80">
                   <a
@@ -178,7 +198,7 @@ export function SiteFooter({
             </div>
 
             <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/70">
-              <span>© 2026 Tiles Crafts · LAALDEEN &amp; SON&rsquo;S</span>
+              <span>{company.copyrightTilesCrafts}</span>
               <div className="flex items-center gap-6">
                 <a
                   href="/privacy"
@@ -208,11 +228,18 @@ export function SiteFooter({
                   onClick={(e) => handleLink(e, '/')}
                   className="inline-block"
                 >
+                  {logoSrc && (
+                    <img
+                      src={logoSrc}
+                      alt={`${company.parentName} logo`}
+                      className="w-11 h-11 object-contain bg-white/95 rounded-[2px] p-0.5 mb-3"
+                    />
+                  )}
                   <div className="font-serif text-lg tracking-[0.12em] font-semibold">
-                    LAALDEEN &amp; SON&apos;S
+                    {company.parentName}
                   </div>
                   <div className="text-[11px] text-white/75 mt-1">
-                    {COMPANY_INFO.parentTagline}
+                    {company.parentTagline}
                   </div>
                 </a>
                 <div className="mt-4">
@@ -221,7 +248,7 @@ export function SiteFooter({
                     onClick={(e) => handleLink(e, '/')}
                     className="text-xs underline underline-offset-4 text-white/80 hover:text-white"
                   >
-                    Visit Tiles Crafts Division
+                    Visit {company.subBrandName} Division
                   </a>
                 </div>
               </div>
@@ -252,7 +279,7 @@ export function SiteFooter({
               <div>
                 <h4 className="font-serif text-lg mb-3">Our Services</h4>
                 <ul className="space-y-2 text-xs text-white/80">
-                  {LAALDEEN_SERVICES.map((svc) => (
+                  {laaldeen.services.map((svc) => (
                     <li key={svc.slug}>
                       <a
                         href={`/services/${svc.slug}`}
@@ -269,15 +296,15 @@ export function SiteFooter({
               <div>
                 <h4 className="font-serif text-lg mb-3">Contact Information</h4>
                 <p className="text-xs text-white/75 leading-relaxed">
-                  {COMPANY_INFO.address}
+                  {company.address}
                 </p>
                 <p className="mt-3 text-xs text-white/90 tabular-nums">
-                  <a href={COMPANY_INFO.phoneSecondaryTel} className="hover:underline">
-                    {COMPANY_INFO.phoneSecondary}
+                  <a href={phoneSecondaryTel} className="hover:underline">
+                    {company.phoneSecondary}
                   </a>{' '}
                   |{' '}
-                  <a href={COMPANY_INFO.phonePrimaryTel} className="hover:underline">
-                    {COMPANY_INFO.phonePrimary}
+                  <a href={phonePrimaryTel} className="hover:underline">
+                    {company.phonePrimary}
                   </a>
                 </p>
               </div>
@@ -285,9 +312,9 @@ export function SiteFooter({
               <div>
                 <h4 className="font-serif text-lg mb-3">Working Hours</h4>
                 <ul className="space-y-1 text-xs text-white/75 mb-5">
-                  <li>Monday – Thursday: 9 AM – 5 PM</li>
-                  <li>Friday: Closed</li>
-                  <li>Saturday – Sunday: 9 AM – 5 PM</li>
+                  {company.workingHoursLines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
                 </ul>
                 <h4 className="font-serif text-base mb-2">Subscribe to our Newsletter</h4>
                 <form onSubmit={handleNewsletterSubmit} className="flex gap-1.5">
@@ -301,6 +328,7 @@ export function SiteFooter({
                   />
                   <button
                     type="submit"
+                    disabled={subscribing}
                     className="px-3 py-2 text-xs font-medium bg-white text-[#3B0A11] hover:bg-white/90 rounded-[2px] whitespace-nowrap shrink-0"
                   >
                     Subscribe
@@ -316,7 +344,7 @@ export function SiteFooter({
             </div>
 
             <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/70">
-              <span>{COMPANY_INFO.copyrightLaaldeen}</span>
+              <span>{company.copyrightLaaldeen}</span>
               <div className="flex items-center gap-3">
                 <a href="/privacy" onClick={(e) => handleLink(e, '/privacy')} className="hover:text-white">
                   Privacy Policy
@@ -331,7 +359,7 @@ export function SiteFooter({
         </footer>
       )}
 
-      {/* Floating Scroll to Top & WhatsApp Button matching Reference */}
+      {/* Floating Scroll to Top & WhatsApp Button */}
       {showScrollTop && (
         <button
           type="button"
@@ -344,11 +372,11 @@ export function SiteFooter({
       )}
 
       <a
-        href={COMPANY_INFO.whatsappTilesCrafts}
+        href={whatsappTilesCrafts}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Chat with Tiles Crafts on WhatsApp"
-        title="Chat with Tiles Crafts on WhatsApp"
+        aria-label={`Chat with ${company.subBrandName} on WhatsApp`}
+        title={`Chat with ${company.subBrandName} on WhatsApp`}
         className="fixed bottom-5 right-5 z-30 w-12 h-12 rounded-full bg-[#681420] hover:bg-[#7D1A28] text-white shadow-lg border border-white/20 flex items-center justify-center transition-transform hover:scale-105"
       >
         <MessageCircle className="w-5 h-5" aria-hidden="true" />

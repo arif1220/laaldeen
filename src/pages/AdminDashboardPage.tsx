@@ -8,6 +8,7 @@ import {
   Phone,
   MapPin,
   Image as ImageIcon,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   EnquiryRecord,
@@ -21,6 +22,7 @@ import {
   deleteAdminEnquiry,
   getAdminUploadUrl,
 } from '../utils/apiClient';
+import { CmsManager } from '../components/admin/CmsManager';
 
 interface AdminDashboardPageProps {
   token: string | null;
@@ -102,7 +104,7 @@ export function AdminDashboardPage({
   const [subscribers, setSubscribers] = useState<NewsletterRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'enquiries' | 'newsletter'>('enquiries');
+  const [activeTab, setActiveTab] = useState<'enquiries' | 'newsletter' | 'cms'>('enquiries');
 
   const loadData = useCallback(async () => {
     if (!token) return;
@@ -208,14 +210,14 @@ export function AdminDashboardPage({
 
       {/* Tabs */}
       {isAdmin && (
-        <div className="mt-6 flex items-center gap-2">
+        <div className="mt-6 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('enquiries')}
             className={`px-4 py-2 text-xs font-medium rounded-[4px] border ${
               activeTab === 'enquiries'
                 ? 'bg-[#681420] text-white border-[#681420]'
-                : 'bg-white text-[#271316] border-[#271316]/15'
+                : 'bg-white text-[#271316] border-[#271316]/15 hover:border-[#681420]/50'
             }`}
           >
             Site Survey Enquiries ({enquiries.length})
@@ -226,10 +228,22 @@ export function AdminDashboardPage({
             className={`px-4 py-2 text-xs font-medium rounded-[4px] border ${
               activeTab === 'newsletter'
                 ? 'bg-[#681420] text-white border-[#681420]'
-                : 'bg-white text-[#271316] border-[#271316]/15'
+                : 'bg-white text-[#271316] border-[#271316]/15 hover:border-[#681420]/50'
             }`}
           >
             Newsletter Subscribers ({subscribers.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('cms')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-[4px] border ${
+              activeTab === 'cms'
+                ? 'bg-[#681420] text-white border-[#681420]'
+                : 'bg-white text-[#271316] border-[#271316]/15 hover:border-[#681420]/50'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Website Content &amp; Logo (CMS)</span>
           </button>
         </div>
       )}
@@ -240,7 +254,11 @@ export function AdminDashboardPage({
         </div>
       )}
 
-      {loading ? (
+      {isAdmin && activeTab === 'cms' ? (
+        <div className="mt-6">
+          <CmsManager token={token} onNavigate={onNavigate} />
+        </div>
+      ) : loading ? (
         <div className="mt-8 bg-white border border-[#271316]/12 p-10 text-center text-sm text-[#66585A]">
           Loading backend records...
         </div>

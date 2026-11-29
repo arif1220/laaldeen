@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  DEFAULT_SITE_CONTENT,
+  mergeSiteContent,
+  type SiteContent,
+} from '../src/data/siteContentSchema.ts';
 
 export type EnquiryStatus = 'New' | 'Survey Scheduled' | 'Quoted' | 'Completed';
 export type UserRole = 'admin' | 'client';
@@ -59,6 +64,7 @@ export interface DatabaseState {
   newsletter: NewsletterRecord[];
   admin: AdminAccountRecord | null;
   users: UserAccountRecord[];
+  siteContent?: SiteContent | null;
 }
 
 export interface IncomingImagePayload {
@@ -230,9 +236,10 @@ export class AppStore {
         newsletter: Array.isArray(parsed.newsletter) ? parsed.newsletter : [],
         admin: parsed.admin ?? null,
         users: Array.isArray(parsed.users) ? parsed.users : [],
+        siteContent: parsed.siteContent ?? null,
       };
     } catch {
-      return { enquiries: [], newsletter: [], admin: null, users: [] };
+      return { enquiries: [], newsletter: [], admin: null, users: [], siteContent: null };
     }
   }
 
@@ -643,5 +650,67 @@ export class AppStore {
 
   public listNewsletter(): NewsletterRecord[] {
     return this.readState().newsletter;
+  }
+
+  public getSiteContent(): SiteContent {
+    return mergeSiteContent(this.readState().siteContent);
+  }
+
+  public async updateSiteContent(incoming: unknown): Promise<SiteContent> {
+    const normalized = mergeSiteContent(incoming);
+    await this.mutateState((state) => {
+      state.siteContent = normalized;
+    });
+    return normalized;
+  }
+
+  public async resetSiteContent(): Promise<SiteContent> {
+    await this.mutateState((state) => {
+      delete state.siteContent;
+    });
+    return structuredClone(DEFAULT_SITE_CONTENT);
+  }
+
+  public saveCmsMedia(img: IncomingImagePayload): UploadedImageMeta {
+    if (!img || typeof img.dataBase64 !== 'string') {
+      throw new Error('Invalid image payload.');
+    }
+    const cleanBase64 = img.dataBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+    const buf = Buffer.from(cleanBase64, 'base64');
+    if (buf.length === 0 || buf.length > 5 * 1024 * 1024) {
+      throw new Error('Image must be between 1 byte and 5 MB.');
+    }
+    const detectedMime = detectImageMimeFromMagicBytes(buf);
+    if (!detectedMime) {
+      throw new Error('Only valid JPG, PNG, or WebP images are accepted.');
+    }
+    const ext = MIME_TO_EXT[detectedMime];
+    const safeFilename = `cms-${crypto.randomUUID()}${ext}`;
+    const targetPath = path.resolve(this.uploadsDir, safeFilename);
+    if (!targetPath.startsWith(this.uploadsDir + path.sep)) {
+      throw new Error('Invalid upload target path.');
+    }
+    fs.writeFileSync(targetPath, buf);
+    return {
+      filename: safeFilename,
+      originalName: path.basename(String(img.name || `media${ext}`)).slice(0, 120),
+      mimeType: detectedMime,
+      sizeBytes: buf.length,
+    };
+  }
+
+  public resolveSafePublicMediaPath(filename: string): string | null {
+    const clean = path.basename(filename);
+    if (!/^cms-[a-f0-9-]+\.(jpg|png|webp)$/i.test(clean)) {
+      return null;
+    }
+    const resolved = path.resolve(this.uploadsDir, clean);
+    if (!resolved.startsWith(this.uploadsDir + path.sep)) {
+      return null;
+    }
+    if (!fs.existsSync(resolved)) {
+      return null;
+    }
+    return resolved;
   }
 }

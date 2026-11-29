@@ -7,6 +7,7 @@ import {
   validateEnquiryForm,
 } from './tileCalculator';
 import { normalizeApiBase } from './apiClient';
+import { mergeSiteContent, sanitizeAssetUrl } from '../data/siteContentSchema';
 
 test('calculateTiles matches baseline 12x10 ft 60x60cm 10% wastage calculation', () => {
   const result = calculateTiles({
@@ -124,3 +125,22 @@ test('normalizeApiBase prevents double /api/api prefixes across env configs', ()
   assert.equal(normalizeApiBase('https://laaldeenandsons.com/api'), 'https://laaldeenandsons.com');
   assert.equal(normalizeApiBase('https://laaldeenandsons.com/api/'), 'https://laaldeenandsons.com');
 });
+
+test('sanitizeAssetUrl blocks XSS URIs while permitting safe relative and HTTPS media URLs', () => {
+  assert.equal(sanitizeAssetUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeAssetUrl('data:text/html,<script>alert(1)</script>'), '');
+  assert.equal(sanitizeAssetUrl('/api/media/cms-1234.png'), '/api/media/cms-1234.png');
+  assert.equal(sanitizeAssetUrl('https://cdn.example.com/logo.webp'), 'https://cdn.example.com/logo.webp');
+  assert.equal(sanitizeAssetUrl('/assets/tile-hero.jpg'), '/assets/tile-hero.jpg');
+});
+
+test('mergeSiteContent preserves intentional empty arrays when saved by admin while filling defaults for undefined keys', () => {
+  const defaultsOnly = mergeSiteContent(undefined);
+  assert.ok(defaultsOnly.tilesServices.length > 0);
+  assert.ok(defaultsOnly.tileCollection.length > 0);
+
+  const deletedServices = mergeSiteContent({ tilesServices: [] });
+  assert.equal(deletedServices.tilesServices.length, 0);
+  assert.ok(deletedServices.tileCollection.length > 0);
+});
+

@@ -126,3 +126,75 @@ test('image upload validates magic bytes and prevents path traversal', async () 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('CMS siteContent CRUD persists edits and intentional empty-array deletions, and reset restores defaults', async () => {
+  const { store, dir } = createTempStore();
+  try {
+    const initial = store.getSiteContent();
+    assert.ok(initial.tilesServices.length > 0);
+    assert.equal(initial.company.logoUrl, '');
+
+    const updated = await store.updateSiteContent({
+      ...initial,
+      company: {
+        ...initial.company,
+        logoUrl: '/api/media/cms-00000000-0000-4000-8000-000000000001.png',
+        parentTagline: 'Custom Engineering Tagline',
+      },
+      tilesServices: [],
+    });
+
+    assert.equal(updated.company.logoUrl, '/api/media/cms-00000000-0000-4000-8000-000000000001.png');
+    assert.equal(updated.company.parentTagline, 'Custom Engineering Tagline');
+    assert.equal(updated.tilesServices.length, 0);
+
+    // Reload directly from disk via a fresh AppStore instance
+    const reloadedStore = new AppStore(dir);
+    const persisted = reloadedStore.getSiteContent();
+    assert.equal(persisted.company.logoUrl, '/api/media/cms-00000000-0000-4000-8000-000000000001.png');
+    assert.equal(persisted.company.parentTagline, 'Custom Engineering Tagline');
+    assert.equal(persisted.tilesServices.length, 0);
+
+    const reset = await reloadedStore.resetSiteContent();
+    assert.equal(reset.company.logoUrl, '');
+    assert.ok(reset.tilesServices.length > 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CMS media upload generates cms-* files and isolates private enquiry uploads from public media route', () => {
+  const { store, dir } = createTempStore();
+  try {
+    const pngBuf = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    const cmsAsset = store.saveCmsMedia({
+      name: 'brand-logo.png',
+      mimeType: 'image/png',
+      dataBase64: pngBuf.toString('base64'),
+    });
+
+    assert.match(cmsAsset.filename, /^cms-[a-f0-9-]+\.png$/);
+    assert.equal(`/api/media/${cmsAsset.filename}`.startsWith('/api/media/cms-'), true);
+    assert.ok(store.resolveSafePublicMediaPath(cmsAsset.filename)?.endsWith(cmsAsset.filename));
+
+    // Customer survey attachments must NOT resolve via the public CMS media resolver
+    const enquiryUploads = store.saveUploadedImages([
+      { name: 'customer-floor.png', mimeType: 'image/png', dataBase64: pngBuf.toString('base64') },
+    ]);
+    assert.equal(store.resolveSafePublicMediaPath(enquiryUploads[0].filename), null);
+    assert.equal(store.resolveSafePublicMediaPath('../db.json'), null);
+
+    // Reject SVG/HTML XSS payloads disguised as PNG
+    const svgBuf = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'utf8');
+    assert.throws(() => {
+      store.saveCmsMedia({
+        name: 'logo.svg',
+        mimeType: 'image/png',
+        dataBase64: svgBuf.toString('base64'),
+      });
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

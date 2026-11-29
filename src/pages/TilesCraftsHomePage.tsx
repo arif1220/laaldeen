@@ -9,14 +9,8 @@ import {
   Layers,
   ShieldCheck,
 } from 'lucide-react';
-import {
-  IMAGES,
-  TILES_CRAFTS_SERVICES,
-  CITIES_DATA,
-  TILE_COLLECTION,
-  SHOWCASE_MEDIA,
-  ShowcaseMediaItem,
-} from '../data/siteData';
+import { useSiteContent } from '../context/SiteContentContext';
+import { DEFAULT_IMAGES, type ShowcaseMediaItem } from '../data/siteContentSchema';
 import { filterTiles, filterMediaItems } from '../utils/tileCalculator';
 import { SafeImage } from '../components/SafeImage';
 
@@ -41,6 +35,9 @@ const MEDIA_CATEGORIES = [
 ] as const;
 
 export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
+  const { content } = useSiteContent();
+  const { tilesHome, tilesServices, cities, tileCollection, showcaseMedia } = content;
+
   const [tileCategory, setTileCategory] = useState<string>('All');
   const [tileSearch, setTileSearch] = useState<string>('');
   const [showAllTiles, setShowAllTiles] = useState<boolean>(false);
@@ -54,21 +51,21 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
   };
 
   const pakistanServices = useMemo(
-    () => TILES_CRAFTS_SERVICES.filter((s) => s.featuredInPakistanGrid),
-    []
+    () => tilesServices.filter((s) => s.featuredInPakistanGrid),
+    [tilesServices]
   );
 
   const filteredTiles = useMemo(
-    () => filterTiles(TILE_COLLECTION, tileCategory, tileSearch),
-    [tileCategory, tileSearch]
+    () => filterTiles(tileCollection, tileCategory, tileSearch),
+    [tileCollection, tileCategory, tileSearch]
   );
 
   const visibleTiles = showAllTiles ? filteredTiles : filteredTiles.slice(0, 6);
   const remainingTilesCount = Math.max(0, filteredTiles.length - visibleTiles.length);
 
   const filteredMedia = useMemo(
-    () => filterMediaItems(SHOWCASE_MEDIA, mediaCategory),
-    [mediaCategory]
+    () => filterMediaItems(showcaseMedia, mediaCategory),
+    [showcaseMedia, mediaCategory]
   );
 
   return (
@@ -76,8 +73,8 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
       {/* 1. Full-Bleed Architectural Hero */}
       <section className="relative min-h-[600px] lg:min-h-[680px] flex items-center overflow-hidden bg-[#2A090E]">
         <SafeImage
-          src={IMAGES.heroInterior}
-          alt="Architectural interior with marble flooring and refined wall surfaces"
+          src={tilesHome.heroImage || DEFAULT_IMAGES.heroInterior}
+          alt={tilesHome.heroTitle}
           loading="eager"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
@@ -89,14 +86,13 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
         <div className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28">
           <div className="max-w-3xl">
             <p className="text-[11px] uppercase tracking-[0.2em] text-white/80 font-medium mb-4">
-              TILES CRAFTS / Architectural Surfaces
+              {tilesHome.heroEyebrow}
             </p>
             <h1 className="font-serif text-[38px] sm:text-[54px] lg:text-[60px] leading-[1.06] text-white font-normal tracking-[-0.01em]">
-              Premium Tile Fixing &amp; Architectural Surface Solutions
+              {tilesHome.heroTitle}
             </h1>
             <p className="mt-5 text-[15px] sm:text-base text-white/85 leading-relaxed max-w-lg">
-              Transforming Floors, Walls and Spaces with Precision, Craftsmanship and Premium Tile
-              Installation.
+              {tilesHome.heroSubtitle}
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -105,7 +101,7 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
                 onClick={(e) => handleLink(e, '/tiles-crafts/book-survey')}
                 className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#771926] hover:bg-[#8E202F] text-white text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors"
               >
-                <span>Book a Site Survey</span>
+                <span>{tilesHome.primaryCtaLabel}</span>
                 <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
               </a>
               <a
@@ -113,7 +109,7 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
                 onClick={(e) => handleLink(e, '/tiles-crafts/projects')}
                 className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full border border-white/40 hover:border-white hover:bg-white/10 text-white text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors"
               >
-                <span>Explore Our Projects</span>
+                <span>{tilesHome.secondaryCtaLabel}</span>
                 <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
               </a>
             </div>
@@ -126,15 +122,15 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs sm:text-[13px] font-medium text-[#271316]">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-4 h-4 text-[#771926] shrink-0" aria-hidden="true" />
-            <span>Professional Tile Installation</span>
+            <span>{tilesHome.capabilities[0] ?? 'Professional Tile Installation'}</span>
           </div>
           <div className="flex items-center gap-2.5 sm:justify-center">
             <Layers className="w-4 h-4 text-[#771926] shrink-0" aria-hidden="true" />
-            <span>Large Format Porcelain Slabs</span>
+            <span>{tilesHome.capabilities[1] ?? 'Large Format Porcelain Slabs'}</span>
           </div>
           <div className="flex items-center gap-2.5 sm:justify-end">
             <Ruler className="w-4 h-4 text-[#771926] shrink-0" aria-hidden="true" />
-            <span>Precision Laser Levelling</span>
+            <span>{tilesHome.capabilities[2] ?? 'Precision Laser Levelling'}</span>
           </div>
         </div>
       </section>
@@ -144,10 +140,10 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           <div className="lg:col-span-8">
             <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-              Tile fixing services
+              {tilesHome.servicesSectionEyebrow}
             </p>
             <h2 className="font-serif text-3xl sm:text-[40px] leading-[1.12] text-[#271316] font-normal mt-2 mb-8">
-              Tile fixing services in Pakistan
+              {tilesHome.servicesSectionTitle}
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -183,7 +179,7 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
                 Tile fixing by city
               </h3>
               <div className="divide-y divide-white/15">
-                {CITIES_DATA.map((city) => (
+                {cities.map((city) => (
                   <a
                     key={city.slug}
                     href={`/tiles-crafts/tile-fixing/${city.slug}`}
@@ -230,7 +226,7 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
         </div>
       </section>
 
-      {/* 4. Crafted with Intention — All 10 Architectural Installation Services */}
+      {/* 4. Crafted with Intention — Architectural Installation Services */}
       <section className="py-16 lg:py-24 border-t border-[#271316]/10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div>
@@ -252,7 +248,7 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-12">
-          {TILES_CRAFTS_SERVICES.map((svc) => (
+          {tilesServices.map((svc) => (
             <article key={svc.slug} className="group">
               <a
                 href={`/tiles-crafts/services/${svc.slug}`}
@@ -293,11 +289,11 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
         </div>
       </section>
 
-      {/* 5. Seamless by Design Full-Width Feature Banner */}
+      {/* 5. Feature Banner */}
       <section className="relative min-h-[460px] flex items-center overflow-hidden bg-[#241315]">
         <SafeImage
-          src={IMAGES.bookmatchedWall}
-          alt="Large marble-effect surface and architectural flooring"
+          src={tilesHome.bannerImage || DEFAULT_IMAGES.bookmatchedWall}
+          alt={tilesHome.bannerTitle}
           className="absolute inset-0 w-full h-full object-cover"
         />
         <div
@@ -307,36 +303,35 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
         <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-20 w-full">
           <div className="max-w-xl">
             <p className="text-[11px] uppercase tracking-[0.18em] text-white/80 font-medium">
-              Seamless by design
+              {tilesHome.bannerEyebrow}
             </p>
             <h2 className="font-serif text-3xl sm:text-[44px] leading-[1.1] text-white font-normal mt-3">
-              Specialists in Large Format Porcelain Slabs
+              {tilesHome.bannerTitle}
             </h2>
             <p className="mt-4 text-sm sm:text-[15px] text-white/85 leading-relaxed">
-              Experience seamless luxury with precision-installed large-format porcelain slabs for
-              floors, walls, bathrooms, and feature spaces.
+              {tilesHome.bannerDescription}
             </p>
             <a
               href="/tiles-crafts/services/large-format-slabs"
               onClick={(e) => handleLink(e, '/tiles-crafts/services/large-format-slabs')}
               className="inline-flex items-center gap-2 mt-7 px-6 py-3 rounded-full bg-[#771926] hover:bg-[#8E202F] text-white text-xs font-medium transition-colors"
             >
-              <span>Discover Large Format Slabs</span>
+              <span>{tilesHome.bannerCtaLabel}</span>
               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
             </a>
           </div>
         </div>
       </section>
 
-      {/* 6. Our Portfolio Editorial Box */}
+      {/* 6. Our Portfolio */}
       <section className="py-16 lg:py-24 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
             <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-              Our portfolio
+              {tilesHome.portfolioEyebrow}
             </p>
             <h2 className="font-serif text-3xl sm:text-[40px] leading-[1.12] text-[#271316] font-normal mt-2">
-              Spaces, thoughtfully finished.
+              {tilesHome.portfolioTitle}
             </h2>
           </div>
           <a
@@ -349,22 +344,58 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
           </a>
         </div>
 
-        <div className="bg-white border border-[#271316]/12 p-10 sm:p-14 text-center">
-          <h3 className="font-serif text-2xl sm:text-3xl text-[#271316] font-normal">
-            Our next chapter is taking shape.
-          </h3>
-          <p className="mt-2 text-sm text-[#66585A]">
-            Completed project photography will be shared here.
-          </p>
-          <a
-            href="/tiles-crafts/contact"
-            onClick={(e) => handleLink(e, '/tiles-crafts/contact')}
-            className="inline-flex items-center gap-1.5 mt-6 px-6 py-2.5 rounded-full border border-[#771926] text-[#771926] hover:bg-[#771926] hover:text-white text-xs font-medium transition-colors"
-          >
-            <span>Discuss your project</span>
-            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-          </a>
-        </div>
+        {tilesHome.portfolioProjects.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {tilesHome.portfolioProjects.slice(0, 6).map((project) => (
+              <article
+                key={project.id}
+                className="bg-white border border-[#271316]/12 overflow-hidden flex flex-col justify-between"
+              >
+                <div>
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
+                    <SafeImage
+                      src={project.image}
+                      alt={project.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="p-5">
+                    <p className="text-[10px] uppercase tracking-[0.14em] text-[#771926] font-medium">
+                      {project.category}
+                      {project.location ? ` · ${project.location}` : ''}
+                      {project.year ? ` · ${project.year}` : ''}
+                    </p>
+                    <h3 className="font-serif text-2xl text-[#271316] font-normal mt-1">
+                      {project.title}
+                    </h3>
+                    {project.summary && (
+                      <p className="mt-2 text-xs text-[#66585A] leading-relaxed">
+                        {project.summary}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="bg-white border border-[#271316]/12 p-10 sm:p-14 text-center">
+            <h3 className="font-serif text-2xl sm:text-3xl text-[#271316] font-normal">
+              {tilesHome.portfolioEmptyTitle}
+            </h3>
+            <p className="mt-2 text-sm text-[#66585A]">
+              {tilesHome.portfolioEmptySubtitle}
+            </p>
+            <a
+              href="/tiles-crafts/contact"
+              onClick={(e) => handleLink(e, '/tiles-crafts/contact')}
+              className="inline-flex items-center gap-1.5 mt-6 px-6 py-2.5 rounded-full border border-[#771926] text-[#771926] hover:bg-[#771926] hover:text-white text-xs font-medium transition-colors"
+            >
+              <span>Discuss your project</span>
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        )}
       </section>
 
       {/* 7. Curated Surfaces — Tiles Organised by Space */}
@@ -421,7 +452,7 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
         {visibleTiles.length === 0 ? (
           <div className="mt-10 bg-white border border-[#271316]/10 p-10 text-center">
             <p className="text-sm text-[#66585A]">
-              No matching surfaces found for &ldquo;{tileSearch}&rdquo;.
+              No matching surfaces found{tileSearch ? ` for "${tileSearch}"` : ''}.
             </p>
             <button
               type="button"
@@ -538,7 +569,7 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
                 {item.isVideo ? (
                   <div className="aspect-[4/3] w-full bg-[#1E090D] relative overflow-hidden flex flex-col items-center justify-center p-6 text-center text-white">
                     <SafeImage
-                      src={IMAGES.laserInstall}
+                      src={item.image || DEFAULT_IMAGES.laserInstall}
                       alt={item.title}
                       className="absolute inset-0 w-full h-full object-cover opacity-40"
                     />
@@ -551,13 +582,13 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
                       <Play className="w-5 h-5 fill-white text-white ml-0.5" aria-hidden="true" />
                     </button>
                     <span className="relative z-10 mt-3 text-[11px] uppercase tracking-[0.16em] text-white/85">
-                      Askari 14 Reference Reel
+                      {item.title}
                     </span>
                   </div>
                 ) : (
                   <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
                     <SafeImage
-                      src={item.image ?? IMAGES.laserInstall}
+                      src={item.image || DEFAULT_IMAGES.laserInstall}
                       alt={item.title}
                       className="w-full h-full object-cover"
                     />
@@ -592,14 +623,14 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
       <section className="bg-[#E8E9EE] border-t border-[#271316]/10">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <h2 className="font-serif text-3xl sm:text-[42px] leading-tight text-[#271316] font-normal">
-            Let&rsquo;s bring your space together.
+            {tilesHome.preFooterHeadline}
           </h2>
           <a
             href="/tiles-crafts/book-survey"
             onClick={(e) => handleLink(e, '/tiles-crafts/book-survey')}
             className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#681420] hover:bg-[#7A1A27] text-white text-xs font-medium whitespace-nowrap shrink-0 transition-colors self-start sm:self-auto"
           >
-            <span>Book a Site Survey</span>
+            <span>{tilesHome.preFooterButtonLabel}</span>
             <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
           </a>
         </div>
@@ -642,13 +673,13 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
 
             <div className="aspect-video w-full bg-[#1E090D] relative">
               <SafeImage
-                src={activeMediaModal.image ?? IMAGES.laserInstall}
+                src={activeMediaModal.image || DEFAULT_IMAGES.laserInstall}
                 alt={activeMediaModal.title}
                 className="w-full h-full object-cover"
               />
               {activeMediaModal.isVideo && (
                 <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center text-white p-6 text-center">
-                  <p className="font-serif text-2xl">On-Site Execution Reference Film</p>
+                  <p className="font-serif text-2xl">{activeMediaModal.title}</p>
                   <p className="text-xs text-white/80 mt-2 max-w-md">
                     {activeMediaModal.summary}
                   </p>
@@ -675,7 +706,7 @@ export function TilesCraftsHomePage({ onNavigate }: TilesCraftsHomePageProps) {
                   }}
                   className="px-5 py-2.5 rounded-full bg-[#681420] text-white text-xs font-medium"
                 >
-                  Book a Site Survey
+                  {tilesHome.primaryCtaLabel}
                 </a>
               </div>
             </div>

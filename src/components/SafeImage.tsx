@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Layers } from 'lucide-react';
+import { resolveMediaUrl } from '../utils/apiClient';
 
 interface SafeImageProps {
   src: string;
@@ -16,9 +17,14 @@ export function SafeImage({
   fallbackGradient,
   loading = 'lazy',
 }: SafeImageProps) {
+  const resolvedSrc = resolveMediaUrl(src);
   const [errored, setErrored] = useState(false);
 
-  if (errored || !src) {
+  useEffect(() => {
+    setErrored(false);
+  }, [resolvedSrc]);
+
+  if (errored || !resolvedSrc) {
     return (
       <div
         role="img"
@@ -40,7 +46,7 @@ export function SafeImage({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       loading={loading}
       referrerPolicy="no-referrer"

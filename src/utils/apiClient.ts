@@ -1,3 +1,9 @@
+import {
+  mergeSiteContent,
+  sanitizeAssetUrl,
+  type SiteContent,
+} from '../data/siteContentSchema';
+
 export type EnquiryStatus = 'New' | 'Survey Scheduled' | 'Quoted' | 'Completed';
 
 export interface UploadedImageMeta {
@@ -212,4 +218,62 @@ export async function fetchAdminNewsletter(
 
 export function getAdminUploadUrl(filename: string): string {
   return `${API_BASE}/api/admin/uploads/${encodeURIComponent(filename)}`;
+}
+
+export function resolveMediaUrl(src?: string | null): string {
+  const clean = sanitizeAssetUrl(src ?? '');
+  if (!clean) return '';
+  if (clean.startsWith('/api/') && API_BASE) {
+    return `${API_BASE}${clean}`;
+  }
+  return clean;
+}
+
+export async function fetchSiteContent(): Promise<SiteContent> {
+  const data = await requestJson<{ content?: unknown }>('/api/content', { method: 'GET' });
+  return mergeSiteContent(data.content);
+}
+
+export async function saveAdminSiteContent(
+  token: string,
+  content: SiteContent
+): Promise<SiteContent> {
+  const data = await requestJson<{ content?: unknown }>(
+    '/api/admin/content',
+    {
+      method: 'PUT',
+      body: JSON.stringify({ content }),
+    },
+    token
+  );
+  return mergeSiteContent(data.content);
+}
+
+export async function resetAdminSiteContent(token: string): Promise<SiteContent> {
+  const data = await requestJson<{ content?: unknown }>(
+    '/api/admin/content/reset',
+    { method: 'POST' },
+    token
+  );
+  return mergeSiteContent(data.content);
+}
+
+export async function uploadAdminMedia(
+  token: string,
+  payload: IncomingImagePayload
+): Promise<{
+  filename: string;
+  url: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}> {
+  return requestJson(
+    '/api/admin/media',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
 }

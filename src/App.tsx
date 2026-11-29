@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { SiteContentProvider } from './context/SiteContentContext';
 import { SiteHeader } from './components/SiteHeader';
 import { SiteFooter } from './components/SiteFooter';
 import { TilesCraftsHomePage } from './pages/TilesCraftsHomePage';
@@ -207,18 +208,20 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FCFBF9] text-[#271316]">
-      <SiteHeader
-        currentPath={currentPath}
-        onNavigate={navigate}
-        showSubBrandBar={!isParentRoute}
-        overlayParentHeader={isLaaldeenHome}
-      />
-      <main className="flex-1">{renderPage()}</main>
-      <SiteFooter
-        variant={isParentRoute ? 'laaldeen' : 'tiles-crafts'}
-        onNavigate={navigate}
-      />
-    </div>
+    <SiteContentProvider>
+      <div className="min-h-screen flex flex-col bg-[#FCFBF9] text-[#271316]">
+        <SiteHeader
+          currentPath={currentPath}
+          onNavigate={navigate}
+          showSubBrandBar={!isParentRoute}
+          overlayParentHeader={isLaaldeenHome}
+        />
+        <main className="flex-1">{renderPage()}</main>
+        <SiteFooter
+          variant={isParentRoute ? 'laaldeen' : 'tiles-crafts'}
+          onNavigate={navigate}
+        />
+      </div>
+    </SiteContentProvider>
   );
 }

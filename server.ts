@@ -78,7 +78,7 @@ async function startServer() {
       if (allowedList.includes(reqOrigin)) {
         res.setHeader('Access-Control-Allow-Origin', reqOrigin);
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       }
     }
     if (req.method === 'OPTIONS') {
@@ -92,6 +92,22 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: "LAALDEEN & SON'S / Tiles Crafts API" });
+  });
+
+  // Public: Load live CMS site content (merged with defaults)
+  app.get('/api/content', (_req, res) => {
+    res.json({ content: store.getSiteContent() });
+  });
+
+  // Public: Serve public CMS media (logo / gallery / section images prefixed with cms-)
+  app.get('/api/media/:filename', (req, res) => {
+    const resolved = store.resolveSafePublicMediaPath(String(req.params.filename ?? ''));
+    if (!resolved) {
+      res.status(404).json({ error: 'Media file not found.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.sendFile(resolved);
   });
 
   // Public: Submit a site survey or contact enquiry
@@ -364,6 +380,44 @@ async function startServer() {
       return;
     }
     res.sendFile(resolved);
+  });
+
+  // Admin: Update full site CMS content
+  app.put('/api/admin/content', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const payload = body.content !== undefined ? body.content : body;
+      const content = await store.updateSiteContent(payload);
+      res.json({ content });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save site content.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  // Admin: Reset site CMS content to defaults
+  app.post('/api/admin/content/reset', requireAdmin, async (_req, res) => {
+    try {
+      const content = await store.resetSiteContent();
+      res.json({ content });
+    } catch {
+      res.status(500).json({ error: 'Unable to reset site content.' });
+    }
+  });
+
+  // Admin: Upload a public CMS image or site logo
+  app.post('/api/admin/media', requireAdmin, (req, res) => {
+    try {
+      const body = (req.body ?? {}) as IncomingImagePayload;
+      const meta = store.saveCmsMedia(body);
+      res.status(201).json({
+        ...meta,
+        url: `/api/media/${meta.filename}`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to upload media file.';
+      res.status(400).json({ error: msg });
+    }
   });
 
   // Ensure unknown /api/* requests always return JSON 404 instead of SPA HTML
