@@ -536,7 +536,14 @@ export function SignInPage({
           onNavigate('/admin');
         }
       })
-      .catch(() => undefined)
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? `Backend API unavailable (${err.message}). Ensure the server is running and redeployed.`
+            : 'Backend API unavailable.'
+        );
+      })
       .finally(() => {
         if (active) setLoadingStatus(false);
       });

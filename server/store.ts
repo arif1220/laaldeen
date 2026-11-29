@@ -283,12 +283,12 @@ export class AppStore {
     const cleanEmail = email.trim().toLowerCase();
     const envPass = process.env.ADMIN_PASSCODE?.trim();
     if (envPass) {
-      const envEmail = (process.env.ADMIN_EMAIL?.trim() || 'admin@laaldeenandsons.com').toLowerCase();
-      if (cleanEmail && cleanEmail !== envEmail) {
+      const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+      if (explicitEnvEmail && cleanEmail !== explicitEnvEmail) {
         return { ok: false };
       }
       if (constantTimeStringEqual(password, envPass)) {
-        return { ok: true, adminEmail: envEmail };
+        return { ok: true, adminEmail: explicitEnvEmail || cleanEmail || 'admin@laaldeenandsons.com' };
       }
       return { ok: false };
     }

@@ -2,8 +2,9 @@
 declare(strict_types=1);
 
 /**
- * Hostinger Shared Hosting (PHP 8+ / MySQL PDO) REST API
- * Mirrors every route and JSON contract of server.ts for seamless drop-in compatibility.
+ * Hostinger Shared Hosting (PHP 8+) REST API
+ * Supports ZERO-CONFIG automatic JSON file storage out of the box (no MySQL required),
+ * or MySQL PDO automatically if `api/config.php` is present with database credentials.
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -11,14 +12,8 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 
 $configPath = __DIR__ . '/config.php';
-if (!is_file($configPath)) {
-    http_response_code(503);
-    echo json_encode(['error' => 'Server not configured yet. Copy api/config.example.php to api/config.php.']);
-    exit;
-}
-
 /** @var array<string, string> $config */
-$config = require $configPath;
+$config = is_file($configPath) ? (array)(require $configPath) : [];
 
 $allowedOrigin = trim((string)($config['allowed_origin'] ?? ''));
 $reqOrigin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
@@ -40,6 +35,8 @@ $uploadDir = rtrim((string)($config['upload_dir'] ?? (__DIR__ . '/uploads')), '/
 if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0750, true);
 }
+
+$useMysql = !empty($config['db_name']) && !empty($config['db_user']) && ($config['db_pass'] ?? '') !== 'CHANGE_THIS_DB_PASSWORD';
 
 function getSessionSecret(array $config, string $uploadDir): string
 {
@@ -74,6 +71,52 @@ function getPdo(array $config): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
+}
+
+function jsonDbPath(string $uploadDir): string
+{
+    return $uploadDir . '/db.json';
+}
+
+function readJsonDb(string $uploadDir): array
+{
+    $path = jsonDbPath($uploadDir);
+    if (!is_file($path)) {
+        return ['enquiries' => [], 'newsletter' => [], 'admin' => null];
+    }
+    $raw = file_get_contents($path);
+    $parsed = $raw !== false ? json_decode($raw, true) : null;
+    if (!is_array($parsed)) {
+        return ['enquiries' => [], 'newsletter' => [], 'admin' => null];
+    }
+    return [
+        'enquiries' => is_array($parsed['enquiries'] ?? null) ? $parsed['enquiries'] : [],
+        'newsletter' => is_array($parsed['newsletter'] ?? null) ? $parsed['newsletter'] : [],
+        'admin' => is_array($parsed['admin'] ?? null) ? $parsed['admin'] : null,
+    ];
+}
+
+function mutateJsonDb(string $uploadDir, callable $callback): mixed
+{
+    $lockFile = $uploadDir . '/db.lock';
+    $fp = fopen($lockFile, 'c+');
+    if ($fp === false) {
+        throw new RuntimeException('Unable to lock local database file.');
+    }
+    try {
+        flock($fp, LOCK_EX);
+        $state = readJsonDb($uploadDir);
+        $result = $callback($state);
+        $path = jsonDbPath($uploadDir);
+        $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        file_put_contents($tmp, json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        @chmod($tmp, 0600);
+        rename($tmp, $path);
+        return $result;
+    } finally {
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
 }
 
 function respond(int $status, array $payload): never
@@ -233,14 +276,21 @@ $uriPath = (string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_
 $route = preg_replace('#^/api#', '', $uriPath) ?: '/';
 $route = $route === '' ? '/' : $route;
 
-try {
-    $pdo = getPdo($config);
-} catch (Throwable) {
-    respond(500, ['error' => 'Database connection failed. Check api/config.php credentials.']);
+$pdo = null;
+if ($useMysql) {
+    try {
+        $pdo = getPdo($config);
+    } catch (Throwable) {
+        respond(500, ['error' => 'Database connection failed. Check api/config.php credentials.']);
+    }
 }
 
 if ($method === 'GET' && $route === '/health') {
-    respond(200, ['ok' => true, 'service' => "LAALDEEN & SON'S / Tiles Crafts PHP API"]);
+    respond(200, [
+        'ok' => true,
+        'storage' => $useMysql ? 'mysql' : 'json',
+        'service' => "LAALDEEN & SON'S / Tiles Crafts PHP API",
+    ]);
 }
 
 // POST /api/enquiries
@@ -316,63 +366,68 @@ if ($method === 'POST' && $route === '/enquiries') {
         }
 
         $id = 'TC-' . random_int(100000, 999999);
-        $pdo->beginTransaction();
-        $stmt = $pdo->prepare(
-            'INSERT INTO enquiries (id, full_name, email, phone, location, area, survey_date, service_required, property_type, message, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        );
-        $stmt->execute([
-            $id,
-            substr($fullName, 0, 120),
-            substr($email, 0, 160),
-            substr($phone, 0, 40),
-            substr($location, 0, 160),
-            substr($area, 0, 80),
-            substr($surveyDate, 0, 40),
-            substr($serviceRequired, 0, 160),
-            substr($propertyType, 0, 60),
-            substr($message, 0, 2000),
-            'New',
-        ]);
-
-        if (count($savedImages) > 0) {
-            $imgStmt = $pdo->prepare(
-                'INSERT INTO enquiry_images (enquiry_id, filename, original_name, mime_type, size_bytes)
-                 VALUES (?, ?, ?, ?, ?)'
-            );
-            foreach ($savedImages as $imgMeta) {
-                $imgStmt->execute([
-                    $id,
-                    $imgMeta['filename'],
-                    $imgMeta['originalName'],
-                    $imgMeta['mimeType'],
-                    $imgMeta['sizeBytes'],
-                ]);
-            }
-        }
-        $pdo->commit();
-
         $nowIso = gmdate('c');
-        respond(201, [
-            'enquiry' => [
-                'id' => $id,
-                'fullName' => $fullName,
-                'email' => $email,
-                'phone' => $phone,
-                'location' => $location,
-                'area' => $area,
-                'surveyDate' => $surveyDate,
-                'serviceRequired' => $serviceRequired,
-                'propertyType' => $propertyType,
-                'message' => $message,
-                'status' => 'New',
-                'images' => $savedImages,
-                'createdAt' => $nowIso,
-                'updatedAt' => $nowIso,
-            ],
-        ]);
+        $record = [
+            'id' => $id,
+            'fullName' => substr($fullName, 0, 120),
+            'email' => substr($email, 0, 160),
+            'phone' => substr($phone, 0, 40),
+            'location' => substr($location, 0, 160),
+            'area' => substr($area, 0, 80),
+            'surveyDate' => substr($surveyDate, 0, 40),
+            'serviceRequired' => substr($serviceRequired, 0, 160),
+            'propertyType' => substr($propertyType, 0, 60),
+            'message' => substr($message, 0, 2000),
+            'status' => 'New',
+            'images' => $savedImages,
+            'createdAt' => $nowIso,
+            'updatedAt' => $nowIso,
+        ];
+
+        if ($pdo !== null) {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare(
+                'INSERT INTO enquiries (id, full_name, email, phone, location, area, survey_date, service_required, property_type, message, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([
+                $record['id'],
+                $record['fullName'],
+                $record['email'],
+                $record['phone'],
+                $record['location'],
+                $record['area'],
+                $record['surveyDate'],
+                $record['serviceRequired'],
+                $record['propertyType'],
+                $record['message'],
+                'New',
+            ]);
+            if (count($savedImages) > 0) {
+                $imgStmt = $pdo->prepare(
+                    'INSERT INTO enquiry_images (enquiry_id, filename, original_name, mime_type, size_bytes)
+                     VALUES (?, ?, ?, ?, ?)'
+                );
+                foreach ($savedImages as $imgMeta) {
+                    $imgStmt->execute([
+                        $id,
+                        $imgMeta['filename'],
+                        $imgMeta['originalName'],
+                        $imgMeta['mimeType'],
+                        $imgMeta['sizeBytes'],
+                    ]);
+                }
+            }
+            $pdo->commit();
+        } else {
+            mutateJsonDb($uploadDir, static function (array &$state) use ($record): void {
+                array_unshift($state['enquiries'], $record);
+            });
+        }
+
+        respond(201, ['enquiry' => $record]);
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
+        if ($pdo !== null && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
         foreach ($writtenFiles as $path) {
@@ -392,28 +447,39 @@ if ($method === 'POST' && $route === '/newsletter') {
         respond(400, ['error' => 'Please enter a valid email address.']);
     }
 
-    $check = $pdo->prepare('SELECT email, subscribed_at FROM newsletter_subscribers WHERE email = ? LIMIT 1');
-    $check->execute([$email]);
-    $existing = $check->fetch();
-    if ($existing) {
+    if ($pdo !== null) {
+        $check = $pdo->prepare('SELECT email, subscribed_at FROM newsletter_subscribers WHERE email = ? LIMIT 1');
+        $check->execute([$email]);
+        $existing = $check->fetch();
+        if ($existing) {
+            respond(201, [
+                'record' => [
+                    'email' => (string)$existing['email'],
+                    'subscribedAt' => gmdate('c', strtotime((string)$existing['subscribed_at']) ?: time()),
+                ],
+                'alreadySubscribed' => true,
+            ]);
+        }
+
+        $ins = $pdo->prepare('INSERT INTO newsletter_subscribers (email) VALUES (?)');
+        $ins->execute([substr($email, 0, 160)]);
         respond(201, [
-            'record' => [
-                'email' => (string)$existing['email'],
-                'subscribedAt' => gmdate('c', strtotime((string)$existing['subscribed_at']) ?: time()),
-            ],
-            'alreadySubscribed' => true,
+            'record' => ['email' => $email, 'subscribedAt' => gmdate('c')],
+            'alreadySubscribed' => false,
         ]);
     }
 
-    $ins = $pdo->prepare('INSERT INTO newsletter_subscribers (email) VALUES (?)');
-    $ins->execute([substr($email, 0, 160)]);
-    respond(201, [
-        'record' => [
-            'email' => $email,
-            'subscribedAt' => gmdate('c'),
-        ],
-        'alreadySubscribed' => false,
-    ]);
+    $result = mutateJsonDb($uploadDir, static function (array &$state) use ($email): array {
+        foreach ($state['newsletter'] as $entry) {
+            if (($entry['email'] ?? '') === $email) {
+                return ['record' => $entry, 'alreadySubscribed' => true];
+            }
+        }
+        $record = ['email' => substr($email, 0, 160), 'subscribedAt' => gmdate('c')];
+        array_unshift($state['newsletter'], $record);
+        return ['record' => $record, 'alreadySubscribed' => false];
+    });
+    respond(201, $result);
 }
 
 // GET /api/auth/status
@@ -430,7 +496,13 @@ if ($method === 'GET' && $route === '/auth/status') {
         ]);
     }
 
-    $count = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
+    if ($pdo !== null) {
+        $count = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
+    } else {
+        $state = readJsonDb($uploadDir);
+        $count = $state['admin'] !== null ? 1 : 0;
+    }
+
     respond(200, [
         'needsSetup' => $count === 0,
         'configuredByEnv' => false,
@@ -456,16 +528,34 @@ if ($method === 'POST' && $route === '/auth/setup') {
         respond(403, ['error' => 'Admin password must be at least 8 characters.']);
     }
 
-    $pdo->beginTransaction();
-    $existing = (int)$pdo->query('SELECT COUNT(*) FROM admin_users FOR UPDATE')->fetchColumn();
-    if ($existing > 0) {
-        $pdo->rollBack();
-        respond(403, ['error' => 'Admin account has already been claimed.']);
-    }
     $hash = password_hash($password, PASSWORD_DEFAULT);
-    $ins = $pdo->prepare('INSERT INTO admin_users (email, password_hash) VALUES (?, ?)');
-    $ins->execute([$email, $hash]);
-    $pdo->commit();
+
+    if ($pdo !== null) {
+        $pdo->beginTransaction();
+        $existing = (int)$pdo->query('SELECT COUNT(*) FROM admin_users FOR UPDATE')->fetchColumn();
+        if ($existing > 0) {
+            $pdo->rollBack();
+            respond(403, ['error' => 'Admin account has already been claimed.']);
+        }
+        $ins = $pdo->prepare('INSERT INTO admin_users (email, password_hash) VALUES (?, ?)');
+        $ins->execute([$email, $hash]);
+        $pdo->commit();
+    } else {
+        $claimed = mutateJsonDb($uploadDir, static function (array &$state) use ($email, $hash): bool {
+            if ($state['admin'] !== null) {
+                return false;
+            }
+            $state['admin'] = [
+                'email' => $email,
+                'passwordHash' => $hash,
+                'claimedAt' => gmdate('c'),
+            ];
+            return true;
+        });
+        if (!$claimed) {
+            respond(403, ['error' => 'Admin account has already been claimed.']);
+        }
+    }
 
     $token = createToken($email, $sessionSecret);
     respond(201, ['token' => $token, 'email' => $email]);
@@ -489,10 +579,26 @@ if ($method === 'POST' && $route === '/auth/login') {
         respond(401, ['error' => 'Invalid email or password.']);
     }
 
-    $stmt = $pdo->prepare('SELECT email, password_hash FROM admin_users WHERE email = ? LIMIT 1');
-    $stmt->execute([$email]);
-    $admin = $stmt->fetch();
-    if (!$admin || !password_verify($password, (string)$admin['password_hash'])) {
+    if ($pdo !== null) {
+        $stmt = $pdo->prepare('SELECT email, password_hash FROM admin_users WHERE email = ? LIMIT 1');
+        $stmt->execute([$email]);
+        $admin = $stmt->fetch();
+        if (!$admin || !password_verify($password, (string)$admin['password_hash'])) {
+            respond(401, ['error' => 'Invalid email or password.']);
+        }
+        respond(200, [
+            'token' => createToken((string)$admin['email'], $sessionSecret),
+            'email' => (string)$admin['email'],
+        ]);
+    }
+
+    $state = readJsonDb($uploadDir);
+    $admin = $state['admin'];
+    if (
+        !$admin ||
+        strtolower((string)($admin['email'] ?? '')) !== $email ||
+        !password_verify($password, (string)($admin['passwordHash'] ?? ''))
+    ) {
         respond(401, ['error' => 'Invalid email or password.']);
     }
     respond(200, [
@@ -508,18 +614,22 @@ if ($method === 'POST' && $route === '/auth/logout') {
 // Admin: GET /api/admin/enquiries
 if ($method === 'GET' && $route === '/admin/enquiries') {
     requireAdmin($sessionSecret);
-    $rows = $pdo->query('SELECT * FROM enquiries ORDER BY created_at DESC')->fetchAll();
-    $imgRows = $pdo->query('SELECT * FROM enquiry_images ORDER BY id ASC')->fetchAll();
-    $byEnquiry = [];
-    foreach ($imgRows as $img) {
-        $byEnquiry[(string)$img['enquiry_id']][] = $img;
+    if ($pdo !== null) {
+        $rows = $pdo->query('SELECT * FROM enquiries ORDER BY created_at DESC')->fetchAll();
+        $imgRows = $pdo->query('SELECT * FROM enquiry_images ORDER BY id ASC')->fetchAll();
+        $byEnquiry = [];
+        foreach ($imgRows as $img) {
+            $byEnquiry[(string)$img['enquiry_id']][] = $img;
+        }
+        $result = [];
+        foreach ($rows as $row) {
+            $id = (string)$row['id'];
+            $result[] = formatEnquiryRow($row, $byEnquiry[$id] ?? []);
+        }
+        respond(200, ['enquiries' => $result]);
     }
-    $result = [];
-    foreach ($rows as $row) {
-        $id = (string)$row['id'];
-        $result[] = formatEnquiryRow($row, $byEnquiry[$id] ?? []);
-    }
-    respond(200, ['enquiries' => $result]);
+    $state = readJsonDb($uploadDir);
+    respond(200, ['enquiries' => $state['enquiries']]);
 }
 
 // Admin: PATCH / DELETE /api/admin/enquiries/:id
@@ -534,38 +644,70 @@ if (preg_match('#^/admin/enquiries/([A-Za-z0-9-]+)$#', $route, $matches)) {
         if (!in_array($status, $validStatuses, true)) {
             respond(400, ['error' => 'Invalid status value.']);
         }
-        $upd = $pdo->prepare('UPDATE enquiries SET status = ? WHERE id = ?');
-        $upd->execute([$status, $id]);
-        if ($upd->rowCount() === 0) {
-            $exists = $pdo->prepare('SELECT * FROM enquiries WHERE id = ? LIMIT 1');
-            $exists->execute([$id]);
-            if (!$exists->fetch()) {
+
+        if ($pdo !== null) {
+            $upd = $pdo->prepare('UPDATE enquiries SET status = ? WHERE id = ?');
+            $upd->execute([$status, $id]);
+            $fetch = $pdo->prepare('SELECT * FROM enquiries WHERE id = ? LIMIT 1');
+            $fetch->execute([$id]);
+            $row = $fetch->fetch();
+            if (!$row) {
                 respond(404, ['error' => 'Enquiry not found.']);
             }
+            $imgStmt = $pdo->prepare('SELECT * FROM enquiry_images WHERE enquiry_id = ? ORDER BY id ASC');
+            $imgStmt->execute([$id]);
+            respond(200, ['enquiry' => formatEnquiryRow($row, $imgStmt->fetchAll())]);
         }
-        $fetch = $pdo->prepare('SELECT * FROM enquiries WHERE id = ? LIMIT 1');
-        $fetch->execute([$id]);
-        $row = $fetch->fetch();
-        $imgStmt = $pdo->prepare('SELECT * FROM enquiry_images WHERE enquiry_id = ? ORDER BY id ASC');
-        $imgStmt->execute([$id]);
-        respond(200, ['enquiry' => formatEnquiryRow($row, $imgStmt->fetchAll())]);
+
+        $updated = mutateJsonDb($uploadDir, static function (array &$state) use ($id, $status): ?array {
+            foreach ($state['enquiries'] as &$item) {
+                if (($item['id'] ?? '') === $id) {
+                    $item['status'] = $status;
+                    $item['updatedAt'] = gmdate('c');
+                    return $item;
+                }
+            }
+            return null;
+        });
+        if ($updated === null) {
+            respond(404, ['error' => 'Enquiry not found.']);
+        }
+        respond(200, ['enquiry' => $updated]);
     }
 
     if ($method === 'DELETE') {
-        $imgStmt = $pdo->prepare('SELECT filename FROM enquiry_images WHERE enquiry_id = ?');
-        $imgStmt->execute([$id]);
-        $files = $imgStmt->fetchAll();
+        $files = [];
+        if ($pdo !== null) {
+            $imgStmt = $pdo->prepare('SELECT filename FROM enquiry_images WHERE enquiry_id = ?');
+            $imgStmt->execute([$id]);
+            $files = $imgStmt->fetchAll();
 
-        $del = $pdo->prepare('DELETE FROM enquiries WHERE id = ?');
-        $del->execute([$id]);
-        if ($del->rowCount() === 0) {
-            respond(404, ['error' => 'Enquiry not found.']);
+            $del = $pdo->prepare('DELETE FROM enquiries WHERE id = ?');
+            $del->execute([$id]);
+            if ($del->rowCount() === 0) {
+                respond(404, ['error' => 'Enquiry not found.']);
+            }
+        } else {
+            $deletedInfo = mutateJsonDb($uploadDir, static function (array &$state) use ($id): ?array {
+                foreach ($state['enquiries'] as $idx => $item) {
+                    if (($item['id'] ?? '') === $id) {
+                        $imgs = is_array($item['images'] ?? null) ? $item['images'] : [];
+                        array_splice($state['enquiries'], $idx, 1);
+                        return $imgs;
+                    }
+                }
+                return null;
+            });
+            if ($deletedInfo === null) {
+                respond(404, ['error' => 'Enquiry not found.']);
+            }
+            $files = $deletedInfo;
         }
 
         $realUploadDir = realpath($uploadDir);
         if ($realUploadDir !== false) {
             foreach ($files as $f) {
-                $clean = basename((string)$f['filename']);
+                $clean = basename((string)($f['filename'] ?? ''));
                 if (preg_match('/^[a-f0-9-]+\.(jpg|png|webp)$/i', $clean)) {
                     $target = realpath($realUploadDir . DIRECTORY_SEPARATOR . $clean);
                     if ($target !== false && str_starts_with($target, $realUploadDir . DIRECTORY_SEPARATOR) && is_file($target)) {
@@ -581,12 +723,16 @@ if (preg_match('#^/admin/enquiries/([A-Za-z0-9-]+)$#', $route, $matches)) {
 // Admin: GET /api/admin/newsletter
 if ($method === 'GET' && $route === '/admin/newsletter') {
     requireAdmin($sessionSecret);
-    $rows = $pdo->query('SELECT email, subscribed_at FROM newsletter_subscribers ORDER BY subscribed_at DESC')->fetchAll();
-    $subs = array_map(static fn(array $r) => [
-        'email' => (string)$r['email'],
-        'subscribedAt' => gmdate('c', strtotime((string)$r['subscribed_at']) ?: time()),
-    ], $rows);
-    respond(200, ['subscribers' => $subs]);
+    if ($pdo !== null) {
+        $rows = $pdo->query('SELECT email, subscribed_at FROM newsletter_subscribers ORDER BY subscribed_at DESC')->fetchAll();
+        $subs = array_map(static fn(array $r) => [
+            'email' => (string)$r['email'],
+            'subscribedAt' => gmdate('c', strtotime((string)$r['subscribed_at']) ?: time()),
+        ], $rows);
+        respond(200, ['subscribers' => $subs]);
+    }
+    $state = readJsonDb($uploadDir);
+    respond(200, ['subscribers' => $state['newsletter']]);
 }
 
 // Admin: GET /api/admin/uploads/:filename

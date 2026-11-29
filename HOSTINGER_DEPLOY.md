@@ -19,23 +19,20 @@ Your **LAALDEEN & SON'S / Tiles Crafts** repository is configured for **GitHub p
 
 ---
 
-## Step 2A: Auto-Deploy `public_html` + PHP/MySQL via GitHub Actions (Recommended for Shared Hosting)
+## Step 2A: Auto-Deploy `public_html` via GitHub Actions (Zero Database Setup Needed)
 
-Every push to `main` automatically runs TypeScript checks, unit tests, builds `deploy_public_html/`, and uploads it live to Hostinger `public_html/` via FTPS.
+Every push to `main` automatically runs TypeScript checks, unit tests, builds `deploy_public_html/`, and uploads it live to Hostinger `public_html/` via FTPS. **No MySQL database setup is required** — the PHP API automatically persists enquiries, uploaded photos, newsletter subscribers, and admin credentials inside `api/uploads/` (protected by `.htaccess`).
 
-1. **Create a MySQL Database in Hostinger hPanel (one-time):**
-   - Open **hPanel -> Databases -> Management** and create a database + user.
-   - Open **phpMyAdmin** and import `hostinger/schema.sql`.
-2. **Add FTP Secrets in GitHub:**
+1. **Add FTP Secrets in GitHub:**
    - Open **hPanel -> Files -> FTP Accounts** and copy your FTP Hostname/IP, Username, and Password.
    - In your GitHub repository go to **Settings -> Secrets and variables -> Actions -> New repository secret** and add:
      - `HOSTINGER_FTP_SERVER`
      - `HOSTINGER_FTP_USERNAME`
      - `HOSTINGER_FTP_PASSWORD`
-3. **Run Deploy & Configure `api/config.php` (one-time):**
+2. **Push to `main` & Claim Admin:**
    - Push to `main` (or click **Actions -> Build & Deploy to Hostinger -> Run workflow**).
-   - In **Hostinger File Manager -> `public_html/api/`**, copy `config.example.php` to `config.php` and fill in your `db_name`, `db_user`, `db_pass`, and a random 64-char `session_secret`.
-   - Future GitHub pushes automatically preserve `api/config.php` and uploaded client photos in `api/uploads/`.
+   - Once deployed, visit `https://yourdomain.com/sign-in` once to claim your admin email & password — no `config.php` or MySQL creation required!
+   - *(Optional: If you prefer MySQL later, import `hostinger/schema.sql` in phpMyAdmin and create `public_html/api/config.php` from `config.example.php`.)*
 
 *(Without FTP secrets, GitHub Actions still builds and attaches a ready-to-upload `hostinger-public-html` ZIP artifact under the Actions tab.)*
 
