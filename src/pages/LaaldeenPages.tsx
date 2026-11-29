@@ -20,6 +20,7 @@ import {
 } from '../data/siteData';
 import { SafeImage } from '../components/SafeImage';
 import { EnquiryForm } from '../components/EnquiryForm';
+import { fetchAuthStatus, setupInitialAdmin, loginAdmin } from '../utils/apiClient';
 
 interface LaaldeenPageProps {
   onNavigate: (path: string) => void;
@@ -527,8 +528,7 @@ export function SignInPage({
 
   useEffect(() => {
     let active = true;
-    import('../utils/apiClient')
-      .then(({ fetchAuthStatus }) => fetchAuthStatus(adminToken))
+    fetchAuthStatus(adminToken)
       .then((res) => {
         if (!active) return;
         setNeedsSetup(res.needsSetup);
@@ -562,7 +562,6 @@ export function SignInPage({
     setError(null);
     setSubmitting(true);
     try {
-      const { setupInitialAdmin, loginAdmin } = await import('../utils/apiClient');
       const res = needsSetup
         ? await setupInitialAdmin(email.trim(), password)
         : await loginAdmin(email.trim(), password);

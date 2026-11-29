@@ -247,7 +247,15 @@ async function startServer() {
 
   // Serve frontend (Vite dev middleware in dev, dist/ static SPA in production)
   const distDir = path.join(__dirname, 'dist');
-  const isProd = process.env.NODE_ENV === 'production';
+  const isDevRunner =
+    process.env.NODE_ENV === 'development' ||
+    process.env.npm_lifecycle_event === 'dev' ||
+    process.execArgv.some((arg) => arg.includes('tsx')) ||
+    process.argv.some((arg) => arg.includes('tsx'));
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    process.env.npm_lifecycle_event === 'start' ||
+    (!isDevRunner && fs.existsSync(path.join(distDir, 'index.html')));
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

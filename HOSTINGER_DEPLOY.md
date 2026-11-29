@@ -46,8 +46,9 @@ Every push to `main` automatically runs TypeScript checks, unit tests, builds `d
 If your Hostinger plan has **Node.js** enabled in hPanel:
 
 1. Connect your GitHub repository under **hPanel -> Websites -> Node.js**.
-2. Set **Node version** to `22` (or `20`), **Build command** to `npm install && npm run build:hostinger`, and **Start command** to `node server.js` (or `npm start` on Node 22).
-3. Add environment variables in hPanel:
+2. **Important:** Set **Root directory** to **`/`** (or **`.`**) — **do NOT select `.github`** (otherwise Hostinger fails with `ERROR: package.json file not found`).
+3. Set **Framework** to **Express**, **Node version** to `22.x`, **Build command** to `npm run build` (or `npm install && npm run build`), and **Start command** to `npm start` (or `node server.ts`).
+4. Add environment variables in hPanel:
    - `NODE_ENV=production`
    - `SESSION_SECRET=<random 64-character hex string>`
    - `ADMIN_PASSCODE=<optional admin passcode>`
