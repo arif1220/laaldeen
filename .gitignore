@@ -1,0 +1,16 @@
+node_modules/
+build/
+dist/
+deploy_public_html/
+coverage/
+data/
+server.js
+.playwright-cli/
+.DS_Store
+*.log
+.env*
+!.env.example
+hostinger/api/config.php
+hostinger/api/uploads/*
+!hostinger/api/uploads/.htaccess
+

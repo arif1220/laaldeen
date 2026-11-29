@@ -1,0 +1,658 @@
+import { useState, useEffect } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
+  Phone,
+  MessageCircle,
+  CheckCircle2,
+  Award,
+  Clock,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  COMPANY_INFO,
+  IMAGES,
+  LAALDEEN_HERO_SLIDES,
+  LAALDEEN_LEADERSHIP,
+  LAALDEEN_NEWS,
+  LAALDEEN_SERVICES,
+} from '../data/siteData';
+import { SafeImage } from '../components/SafeImage';
+import { EnquiryForm } from '../components/EnquiryForm';
+
+interface LaaldeenPageProps {
+  onNavigate: (path: string) => void;
+}
+
+export function LaaldeenHomePage({ onNavigate }: LaaldeenPageProps) {
+  const [slideIndex, setSlideIndex] = useState(0);
+  const currentSlide = LAALDEEN_HERO_SLIDES[slideIndex];
+
+  const handleLink = (e: React.MouseEvent, path: string) => {
+    e.preventDefault();
+    onNavigate(path);
+  };
+
+  const prevSlide = () => {
+    setSlideIndex((i) => (i - 1 + LAALDEEN_HERO_SLIDES.length) % LAALDEEN_HERO_SLIDES.length);
+  };
+
+  const nextSlide = () => {
+    setSlideIndex((i) => (i + 1) % LAALDEEN_HERO_SLIDES.length);
+  };
+
+  return (
+    <div className="bg-[#FCFBF9] text-[#271316]">
+      {/* Hero Slider matching Reference Screenshot */}
+      <section className="relative min-h-[680px] lg:min-h-[760px] flex items-center overflow-hidden bg-[#3B0A11]">
+        <SafeImage
+          src={currentSlide.image}
+          alt="LAALDEEN & SON'S architectural construction"
+          loading="eager"
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#4A0D16]/90 via-[#4A0D16]/55 to-transparent"
+        />
+
+        <button
+          type="button"
+          onClick={prevSlide}
+          aria-label="Previous slide"
+          className="hidden sm:inline-flex absolute left-4 lg:left-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full border border-white/35 text-white hover:bg-white/15 items-center justify-center transition-colors"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={nextSlide}
+          aria-label="Next slide"
+          className="hidden sm:inline-flex absolute right-4 lg:right-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full border border-white/35 text-white hover:bg-white/15 items-center justify-center transition-colors"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
+
+        <div className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-12 pt-28 pb-20">
+          <div className="max-w-4xl">
+            <h1 className="font-serif text-[38px] sm:text-[52px] lg:text-[62px] leading-[1.06] text-white/90 font-normal uppercase whitespace-pre-line tracking-[0.02em]">
+              {currentSlide.headline}
+            </h1>
+            <p className="mt-5 font-serif italic text-lg sm:text-xl text-white/85 max-w-xl">
+              {currentSlide.subtitle}
+            </p>
+
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <a
+                href="/projects"
+                onClick={(e) => handleLink(e, '/projects')}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-white/40 bg-[#4A0D16]/80 hover:bg-[#5E141E] text-white text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
+              >
+                <span>Explore Our Projects</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+              <a
+                href="/services"
+                onClick={(e) => handleLink(e, '/services')}
+                className="inline-flex items-center px-5 py-2.5 rounded-full border border-white/35 hover:bg-white/10 text-white text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
+              >
+                Discover Our Services
+              </a>
+              <a
+                href="/estimate"
+                onClick={(e) => handleLink(e, '/estimate')}
+                className="inline-flex items-center px-5 py-2.5 rounded-full bg-gradient-to-b from-[#F4F4F6] to-[#D1D3D8] text-[#271316] text-xs font-semibold hover:from-white whitespace-nowrap shrink-0 transition-all"
+              >
+                Get Free Consultation
+              </a>
+              <a
+                href="/contact"
+                onClick={(e) => handleLink(e, '/contact')}
+                className="inline-flex items-center px-5 py-2.5 rounded-full border border-white/35 hover:bg-white/10 text-white text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
+              >
+                Contact Us
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* Slide Indicators */}
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
+          {LAALDEEN_HERO_SLIDES.map((s, idx) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-label={`Show slide ${idx + 1}`}
+              onClick={() => setSlideIndex(idx)}
+              className={`h-2 rounded-full transition-all ${
+                idx === slideIndex ? 'w-7 bg-white' : 'w-2 border border-white/60 bg-transparent'
+              }`}
+            />
+          ))}
+        </div>
+      </section>
+
+      {/* Value Pillars Bar */}
+      <section className="bg-[#4A0D16] text-white py-5 border-t border-white/10">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          <div className="flex items-center gap-2.5">
+            <Award className="w-4 h-4 text-white/80 shrink-0" />
+            <span>Architectural Excellence</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-white/80 shrink-0" />
+            <span>Superior Craftsmanship</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <Clock className="w-4 h-4 text-white/80 shrink-0" />
+            <span>On-Time Delivery</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-white/80 shrink-0" />
+            <span>Dedicated Support</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Achievements + Projects + Testimonials Triad */}
+      <section className="py-16 lg:py-20 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="bg-white border border-[#271316]/12 p-7">
+            <h2 className="font-serif text-3xl text-[#271316] font-normal">Our Achievements</h2>
+            <p className="mt-1.5 text-xs text-[#66585A]">Building a better tomorrow together.</p>
+            <div className="mt-6 grid grid-cols-3 gap-3 text-center">
+              <div className="p-3 bg-[#FCFBF9] border border-[#271316]/10">
+                <div className="font-serif text-2xl text-[#681420] tabular-nums">250+</div>
+                <div className="text-[11px] text-[#66585A] mt-1">Projects</div>
+              </div>
+              <div className="p-3 bg-[#FCFBF9] border border-[#271316]/10">
+                <div className="font-serif text-2xl text-[#681420] tabular-nums">500+</div>
+                <div className="text-[11px] text-[#66585A] mt-1">Happy Clients</div>
+              </div>
+              <div className="p-3 bg-[#FCFBF9] border border-[#271316]/10">
+                <div className="font-serif text-2xl text-[#681420] tabular-nums">10+</div>
+                <div className="text-[11px] text-[#66585A] mt-1">Years Experience</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#271316]/12 p-7 flex flex-col justify-between">
+            <div>
+              <h2 className="font-serif text-3xl text-[#271316] font-normal">Our Projects</h2>
+              <p className="mt-1.5 text-xs text-[#66585A]">
+                Explore our finest architectural work.
+              </p>
+              <div className="mt-5 grid grid-cols-3 gap-2">
+                {[IMAGES.heroVilla, IMAGES.heroInterior, IMAGES.bookmatchedWall].map((img, i) => (
+                  <div key={i} className="aspect-square overflow-hidden bg-[#ECE6DF]">
+                    <SafeImage src={img} alt="Project" className="w-full h-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <a
+              href="/projects"
+              onClick={(e) => handleLink(e, '/projects')}
+              className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-[#771926] hover:underline"
+            >
+              <span>View Projects</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
+
+          <div className="bg-white border border-[#271316]/12 p-7 flex flex-col justify-between">
+            <div>
+              <h2 className="font-serif text-3xl text-[#271316] font-normal">
+                What Our Clients Say
+              </h2>
+              <p className="mt-2 text-sm text-[#66585A] leading-relaxed">
+                Worked with us? We&rsquo;d love to hear from you.
+              </p>
+            </div>
+            <a
+              href="/contact"
+              onClick={(e) => handleLink(e, '/contact')}
+              className="mt-6 inline-flex items-center justify-center px-5 py-2.5 rounded-full border border-[#681420] text-[#681420] hover:bg-[#681420] hover:text-white text-xs font-medium self-start transition-colors"
+            >
+              Share feedback
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* Plan Your Project Strip */}
+      <section className="bg-[#681420] text-white py-14">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 className="font-serif text-3xl sm:text-4xl font-normal mb-6">Plan Your Project</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { label: 'Tile Calculator', path: '/tiles-crafts/tile-calculator' },
+              { label: 'Tile & Surface Gallery', path: '/tiles-crafts/tiles' },
+              { label: 'Book a Site Survey', path: '/estimate' },
+              { label: 'For Architects & Builders', path: '/tiles-crafts/for-professionals' },
+            ].map((item) => (
+              <a
+                key={item.path}
+                href={item.path}
+                onClick={(e) => handleLink(e, item.path)}
+                className="flex items-center justify-between px-5 py-4 bg-white/10 hover:bg-white/20 border border-white/20 text-sm font-medium transition-colors"
+              >
+                <span>{item.label}</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* About Our Company */}
+      <section className="py-16 lg:py-24 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="lg:col-span-6 space-y-4">
+            <h2 className="font-serif text-4xl text-[#271316] font-normal">About Our Company</h2>
+            <p className="text-sm sm:text-base text-[#66585A] leading-relaxed">
+              LAALDEEN &amp; SON&apos;S is a premier construction and architectural firm, committed
+              to delivering innovative designs, superior quality and timeless structures.
+            </p>
+            <a
+              href="/about"
+              onClick={(e) => handleLink(e, '/about')}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#681420] text-white text-xs font-medium"
+            >
+              <span>Learn More</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
+          <div className="lg:col-span-6 aspect-[4/3] overflow-hidden bg-[#ECE6DF]">
+            <SafeImage
+              src={IMAGES.heroVilla}
+              alt="Architectural design"
+              className="w-full h-full object-cover"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Our Leadership */}
+      <section className="py-16 border-t border-[#271316]/10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 className="font-serif text-4xl text-[#271316] font-normal mb-8">Our Leadership</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {LAALDEEN_LEADERSHIP.map((leader) => (
+            <div key={leader.name} className="bg-white border border-[#271316]/12 p-7">
+              <p className="text-xs uppercase tracking-[0.14em] text-[#771926] font-medium">
+                {leader.role}
+              </p>
+              <h3 className="font-serif text-3xl text-[#271316] font-normal mt-1">
+                {leader.name}
+              </h3>
+              <p className="mt-2 text-sm text-[#66585A]">{leader.bio}</p>
+              <p className="mt-3 text-sm font-medium text-[#271316] tabular-nums">{leader.phone}</p>
+              <div className="mt-5 flex gap-3">
+                <a
+                  href={leader.tel}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#271316]/20 text-xs font-medium text-[#271316] hover:border-[#681420]"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>Call</span>
+                </a>
+                <a
+                  href={COMPANY_INFO.whatsappLaaldeen}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#681420] text-white text-xs font-medium"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function LaaldeenAboutPage({ onNavigate }: LaaldeenPageProps) {
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+        LAALDEEN &amp; SON&apos;S
+      </p>
+      <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
+        Building Excellence. Creating Legacies.
+      </h1>
+      <p className="mt-4 text-base text-[#66585A] max-w-3xl leading-relaxed">
+        LAALDEEN &amp; SON&apos;S is a premier construction and architectural firm, committed to
+        delivering innovative designs, superior quality and timeless structures across Pakistan.
+        Through our specialized architectural surfaces division, Tiles Crafts, we pair structural
+        construction with precision stone and large-format porcelain finishing.
+      </p>
+      <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-6">
+        <div className="bg-white border border-[#271316]/12 p-6">
+          <div className="font-serif text-4xl text-[#681420] tabular-nums">250+</div>
+          <p className="text-xs text-[#66585A] mt-1">Completed Residential &amp; Commercial Projects</p>
+        </div>
+        <div className="bg-white border border-[#271316]/12 p-6">
+          <div className="font-serif text-4xl text-[#681420] tabular-nums">500+</div>
+          <p className="text-xs text-[#66585A] mt-1">Happy Clients &amp; Returning Developers</p>
+        </div>
+        <div className="bg-white border border-[#271316]/12 p-6">
+          <div className="font-serif text-4xl text-[#681420] tabular-nums">10+</div>
+          <p className="text-xs text-[#66585A] mt-1">Years of Engineering Leadership</p>
+        </div>
+      </div>
+      <div className="mt-10">
+        <a
+          href="/contact"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate('/contact');
+          }}
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#681420] text-white text-xs font-medium"
+        >
+          <span>Start a Conversation</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </a>
+      </div>
+    </div>
+  );
+}
+
+export function LaaldeenServicesPage({ onNavigate }: LaaldeenPageProps) {
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+        LAALDEEN &amp; SON&apos;S · Services
+      </p>
+      <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
+        Architecture, Construction &amp; Interior Execution
+      </h1>
+      <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+        {LAALDEEN_SERVICES.map((svc) => (
+          <article key={svc.slug} className="bg-white border border-[#271316]/12 overflow-hidden">
+            <div className="aspect-[4/3] overflow-hidden bg-[#ECE6DF]">
+              <SafeImage src={svc.image} alt={svc.title} className="w-full h-full object-cover" />
+            </div>
+            <div className="p-6">
+              <h2 className="font-serif text-2xl text-[#271316] font-normal">{svc.title}</h2>
+              <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{svc.description}</p>
+              <a
+                href="/estimate"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/estimate');
+                }}
+                className="inline-flex items-center gap-1 mt-4 text-xs font-medium text-[#771926] hover:underline"
+              >
+                <span>Request Consultation</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function LaaldeenGalleryPage() {
+  const gallery = [
+    { src: IMAGES.heroVilla, title: 'Contemporary Stone & Glass Villa' },
+    { src: IMAGES.heroInterior, title: 'Formal Lounge Marble Flooring' },
+    { src: IMAGES.bookmatchedWall, title: 'Book-Matched Calacatta Lobby' },
+    { src: IMAGES.bathroomMarble, title: 'Minimalist Slate & Travertine Bath' },
+    { src: IMAGES.floorMarble, title: 'Seamless Living Room Porcelain' },
+    { src: IMAGES.laserInstall, title: 'Laser-Aligned Porcelain Slab Fixing' },
+  ];
+
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+        Visual Showcase
+      </p>
+      <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
+        Architectural &amp; Surface Gallery
+      </h1>
+      <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        {gallery.map((item) => (
+          <figure key={item.title} className="bg-white border border-[#271316]/12 overflow-hidden">
+            <div className="aspect-[4/3] overflow-hidden">
+              <SafeImage src={item.src} alt={item.title} className="w-full h-full object-cover" />
+            </div>
+            <figcaption className="p-4 text-xs font-medium text-[#271316]">
+              {item.title}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function LaaldeenLeadershipPage() {
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+        Leadership
+      </p>
+      <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
+        Guided by Accountability &amp; Craft
+      </h1>
+      <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-8">
+        {LAALDEEN_LEADERSHIP.map((leader) => (
+          <div key={leader.name} className="bg-white border border-[#271316]/12 p-8">
+            <p className="text-xs uppercase tracking-[0.14em] text-[#771926] font-medium">
+              {leader.role}
+            </p>
+            <h2 className="font-serif text-3xl text-[#271316] font-normal mt-1">{leader.name}</h2>
+            <p className="mt-3 text-sm text-[#66585A] leading-relaxed">{leader.bio}</p>
+            <div className="mt-5 flex items-center gap-3">
+              <a
+                href={leader.tel}
+                className="px-4 py-2 rounded-full border border-[#271316]/20 text-xs font-medium tabular-nums"
+              >
+                {leader.phone}
+              </a>
+              <a
+                href={COMPANY_INFO.whatsappLaaldeen}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-full bg-[#681420] text-white text-xs font-medium"
+              >
+                WhatsApp
+              </a>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function LaaldeenNewsPage() {
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+        News &amp; Field Notes
+      </p>
+      <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
+        Engineering Insights &amp; Updates
+      </h1>
+      <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
+        {LAALDEEN_NEWS.map((post) => (
+          <article key={post.id} className="bg-white border border-[#271316]/12 p-6">
+            <p className="text-[11px] text-[#66585A]">
+              {post.category} · {post.date}
+            </p>
+            <h2 className="font-serif text-2xl text-[#271316] font-normal mt-2">{post.title}</h2>
+            <p className="mt-3 text-xs text-[#66585A] leading-relaxed">{post.excerpt}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function LaaldeenContactPage({ title = 'Contact LAALDEEN & SON\'S' }: { title?: string }) {
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+        LAALDEEN &amp; SON&apos;S
+      </p>
+      <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2 mb-8">
+        {title}
+      </h1>
+      <EnquiryForm submitLabel="Submit Request" />
+    </div>
+  );
+}
+
+export function SignInPage({
+  onNavigate,
+  adminToken,
+  onAuthSuccess,
+}: LaaldeenPageProps & {
+  adminToken: string | null;
+  onAuthSuccess: (token: string, email: string) => void;
+}) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [loadingStatus, setLoadingStatus] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    import('../utils/apiClient')
+      .then(({ fetchAuthStatus }) => fetchAuthStatus(adminToken))
+      .then((res) => {
+        if (!active) return;
+        setNeedsSetup(res.needsSetup);
+        if (res.authenticated) {
+          onNavigate('/admin');
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoadingStatus(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [adminToken, onNavigate]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (needsSetup && password.length < 8) {
+      setError('Admin password must be at least 8 characters.');
+      return;
+    }
+    if (!needsSetup && password.length < 1) {
+      setError('Please enter your password.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      const { setupInitialAdmin, loginAdmin } = await import('../utils/apiClient');
+      const res = needsSetup
+        ? await setupInitialAdmin(email.trim(), password)
+        : await loginAdmin(email.trim(), password);
+      onAuthSuccess(res.token, res.email);
+      onNavigate('/admin');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="max-w-md mx-auto px-4 py-16">
+      <div className="bg-white border border-[#271316]/12 p-8">
+        <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+          Client &amp; Admin Portal
+        </p>
+        <h1 className="font-serif text-3xl text-[#271316] font-normal mt-2">
+          {needsSetup ? 'Claim Admin Access' : 'Sign in'}
+        </h1>
+        {needsSetup && !loadingStatus && (
+          <p className="mt-2 text-xs text-[#66585A] leading-relaxed">
+            First-run setup: create your owner admin credentials to manage site survey enquiries
+            and newsletter subscribers.
+          </p>
+        )}
+
+        {loadingStatus ? (
+          <p className="mt-6 text-xs text-[#66585A]">Checking portal status...</p>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+            <div>
+              <label htmlFor="signin-email" className="block text-xs font-medium mb-1">
+                Admin Email Address
+              </label>
+              <input
+                id="signin-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@laaldeenandsons.com"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15"
+              />
+            </div>
+            <div>
+              <label htmlFor="signin-password" className="block text-xs font-medium mb-1">
+                {needsSetup ? 'Choose Admin Password (min 8 chars)' : 'Password'}
+              </label>
+              <input
+                id="signin-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15"
+              />
+            </div>
+            {error && <p className="text-xs text-[#9E1B2B]">{error}</p>}
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3 rounded-full bg-[#681420] hover:bg-[#7A1A27] disabled:opacity-60 text-white text-xs font-medium"
+            >
+              {submitting
+                ? 'Authenticating...'
+                : needsSetup
+                  ? 'Create Admin Account'
+                  : 'Sign in'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function LegalPage({ mode }: { mode: 'privacy' | 'terms' }) {
+  return (
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-4">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+        LAALDEEN &amp; SON&apos;S · Tiles Crafts
+      </p>
+      <h1 className="font-serif text-4xl text-[#271316] font-normal">
+        {mode === 'privacy' ? 'Privacy Policy' : 'Terms & Conditions'}
+      </h1>
+      <p className="text-sm text-[#66585A] leading-relaxed">
+        {mode === 'privacy'
+          ? "Contact information and project photographs submitted via our site survey and consultation forms are used exclusively by LAALDEEN & SON'S and Tiles Crafts to coordinate site visits, prepare written installation estimates, and deliver requested architectural services."
+          : "All tile quantity estimates generated by the Tile Calculator are indicative planning figures. Final material requirements, substrate preparation scope, and written installation quotations are issued only following an on-site engineering survey."}
+      </p>
+    </div>
+  );
+}

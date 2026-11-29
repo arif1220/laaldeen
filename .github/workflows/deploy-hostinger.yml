@@ -1,0 +1,58 @@
+name: Build & Deploy to Hostinger
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: TypeScript check & unit tests
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build frontend & Hostinger public_html package
+        run: |
+          npm run build:public_html
+          npm run build:hostinger
+
+      - name: Upload public_html artifact (downloadable ZIP backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: hostinger-public-html
+          path: deploy_public_html/
+          retention-days: 14
+
+      - name: Deploy public_html to Hostinger via FTPS
+        if: ${{ secrets.HOSTINGER_FTP_SERVER != '' && secrets.HOSTINGER_FTP_USERNAME != '' && secrets.HOSTINGER_FTP_PASSWORD != '' }}
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.HOSTINGER_FTP_SERVER }}
+          username: ${{ secrets.HOSTINGER_FTP_USERNAME }}
+          password: ${{ secrets.HOSTINGER_FTP_PASSWORD }}
+          protocol: ftps
+          security: loose
+          local-dir: ./deploy_public_html/
+          server-dir: ./public_html/
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            api/config.php
+            api/uploads/**
+            !api/uploads/.htaccess

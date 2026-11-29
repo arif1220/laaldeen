@@ -1,0 +1,162 @@
+export type EnquiryStatus = 'New' | 'Survey Scheduled' | 'Quoted' | 'Completed';
+
+export interface UploadedImageMeta {
+  filename: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface EnquiryRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  location: string;
+  area: string;
+  surveyDate: string;
+  serviceRequired: string;
+  propertyType: string;
+  message: string;
+  status: EnquiryStatus;
+  images: UploadedImageMeta[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NewsletterRecord {
+  email: string;
+  subscribedAt: string;
+}
+
+export interface IncomingImagePayload {
+  name: string;
+  mimeType: string;
+  dataBase64: string;
+}
+
+const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
+
+async function requestJson<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string | null
+): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options.headers as Record<string, string>) ?? {}),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export async function submitEnquiry(payload: {
+  fullName: string;
+  email: string;
+  phone: string;
+  location: string;
+  area: string;
+  surveyDate: string;
+  serviceRequired: string;
+  propertyType: string;
+  message: string;
+  images?: IncomingImagePayload[];
+}): Promise<{ enquiry: EnquiryRecord }> {
+  return requestJson<{ enquiry: EnquiryRecord }>('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function subscribeNewsletter(
+  email: string
+): Promise<{ record: NewsletterRecord; alreadySubscribed: boolean }> {
+  return requestJson<{ record: NewsletterRecord; alreadySubscribed: boolean }>(
+    '/api/newsletter',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }
+  );
+}
+
+export async function fetchAuthStatus(token: string | null): Promise<{
+  needsSetup: boolean;
+  configuredByEnv: boolean;
+  authenticated: boolean;
+  email: string | null;
+}> {
+  return requestJson('/api/auth/status', { method: 'GET' }, token);
+}
+
+export async function setupInitialAdmin(
+  email: string,
+  password: string
+): Promise<{ token: string; email: string }> {
+  return requestJson('/api/auth/setup', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function loginAdmin(
+  email: string,
+  password: string
+): Promise<{ token: string; email: string }> {
+  return requestJson('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function fetchAdminEnquiries(
+  token: string
+): Promise<{ enquiries: EnquiryRecord[] }> {
+  return requestJson('/api/admin/enquiries', { method: 'GET' }, token);
+}
+
+export async function updateAdminEnquiryStatus(
+  token: string,
+  id: string,
+  status: EnquiryStatus
+): Promise<{ enquiry: EnquiryRecord }> {
+  return requestJson(
+    `/api/admin/enquiries/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    },
+    token
+  );
+}
+
+export async function deleteAdminEnquiry(
+  token: string,
+  id: string
+): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/admin/enquiries/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+    token
+  );
+}
+
+export async function fetchAdminNewsletter(
+  token: string
+): Promise<{ subscribers: NewsletterRecord[] }> {
+  return requestJson('/api/admin/newsletter', { method: 'GET' }, token);
+}
+
+export function getAdminUploadUrl(filename: string): string {
+  return `${API_BASE}/api/admin/uploads/${encodeURIComponent(filename)}`;
+}

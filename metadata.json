@@ -1,0 +1,8 @@
+{
+  "name": "LAALDEEN & SON'S — Tiles Crafts",
+  "description": "Tiles Crafts by LAALDEEN & SON'S — Architectural Surfaces, Large Format Porcelain Slabs & Precision Tile Installation in Pakistan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
