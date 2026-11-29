@@ -14,8 +14,9 @@ Options -Indexes
   RewriteRule ^schema\.sql$ - [F,L]
   RewriteRule ^\.env - [F,L]
 
-  # Route all /api/* requests to PHP API router
-  RewriteRule ^api(/.*)?$ api/index.php [L,QSA]
+  # Route all /api/* requests to PHP API router cleanly
+  RewriteRule ^api/index\.php$ - [L]
+  RewriteRule ^api(/.*)?$ api/index.php?__route=$1 [L,QSA]
 
   # Serve existing static files and directories directly
   RewriteCond %{REQUEST_FILENAME} -f [OR]

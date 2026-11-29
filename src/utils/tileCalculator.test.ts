@@ -6,6 +6,7 @@ import {
   filterMediaItems,
   validateEnquiryForm,
 } from './tileCalculator';
+import { normalizeApiBase } from './apiClient';
 
 test('calculateTiles matches baseline 12x10 ft 60x60cm 10% wastage calculation', () => {
   const result = calculateTiles({
@@ -111,4 +112,15 @@ test('validateEnquiryForm enforces required contact fields and formats', () => {
   });
 
   assert.deepEqual(valid, {});
+});
+
+test('normalizeApiBase prevents double /api/api prefixes across env configs', () => {
+  assert.equal(normalizeApiBase(undefined), '');
+  assert.equal(normalizeApiBase(''), '');
+  assert.equal(normalizeApiBase('api'), '');
+  assert.equal(normalizeApiBase('/api'), '');
+  assert.equal(normalizeApiBase('/api/'), '');
+  assert.equal(normalizeApiBase('https://laaldeenandsons.com'), 'https://laaldeenandsons.com');
+  assert.equal(normalizeApiBase('https://laaldeenandsons.com/api'), 'https://laaldeenandsons.com');
+  assert.equal(normalizeApiBase('https://laaldeenandsons.com/api/'), 'https://laaldeenandsons.com');
 });

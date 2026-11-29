@@ -20,7 +20,15 @@ import {
 } from '../data/siteData';
 import { SafeImage } from '../components/SafeImage';
 import { EnquiryForm } from '../components/EnquiryForm';
-import { fetchAuthStatus, setupInitialAdmin, loginAdmin } from '../utils/apiClient';
+import {
+  fetchAuthStatus,
+  setupInitialAdmin,
+  registerAccount,
+  loginAdmin,
+  requestPasswordReset,
+  resetPasswordWithCode,
+  type UserRole,
+} from '../utils/apiClient';
 
 interface LaaldeenPageProps {
   onNavigate: (path: string) => void;
@@ -517,14 +525,26 @@ export function SignInPage({
   onAuthSuccess,
 }: LaaldeenPageProps & {
   adminToken: string | null;
-  onAuthSuccess: (token: string, email: string) => void;
+  onAuthSuccess: (token: string, email: string, role: UserRole) => void;
 }) {
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetCode, setResetCode] = useState('');
   const [needsSetup, setNeedsSetup] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [issuedRecovery, setIssuedRecovery] = useState<{
+    code: string;
+    token: string;
+    email: string;
+    role: UserRole;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -532,6 +552,9 @@ export function SignInPage({
       .then((res) => {
         if (!active) return;
         setNeedsSetup(res.needsSetup);
+        if (res.needsSetup) {
+          setMode('signup');
+        }
         if (res.authenticated) {
           onNavigate('/admin');
         }
@@ -552,27 +575,109 @@ export function SignInPage({
     };
   }, [adminToken, onNavigate]);
 
+  const switchMode = (nextMode: 'signin' | 'signup' | 'forgot') => {
+    setMode(nextMode);
+    setError(null);
+    setNotice(null);
+  };
+
+  const handleSendResetCode = async () => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Please enter your registered email address first.');
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setSendingReset(true);
+    try {
+      const res = await requestPasswordReset(email.trim());
+      setNotice(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send reset request.');
+    } finally {
+      setSendingReset(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError('Please enter a valid email address.');
       return;
     }
-    if (needsSetup && password.length < 8) {
-      setError('Admin password must be at least 8 characters.');
+
+    setError(null);
+    setNotice(null);
+
+    if (mode === 'forgot') {
+      if (!resetCode.trim()) {
+        setError('Please enter your Recovery Code or Reset Code.');
+        return;
+      }
+      if (password.length < 8) {
+        setError('New password must be at least 8 characters.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await resetPasswordWithCode(email.trim(), resetCode.trim(), password);
+        setPassword('');
+        setResetCode('');
+        setMode('signin');
+        setNotice(res.message);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to reset password.');
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
-    if (!needsSetup && password.length < 1) {
+
+    if (mode === 'signup') {
+      if (!needsSetup && fullName.trim().length < 2) {
+        setError('Please enter your full name.');
+        return;
+      }
+      if (password.length < 8) {
+        setError('Password must be at least 8 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = needsSetup
+          ? await setupInitialAdmin(email.trim(), password)
+          : await registerAccount(fullName.trim(), email.trim(), password);
+        if (res.recoveryCode) {
+          setIssuedRecovery({
+            code: res.recoveryCode,
+            token: res.token,
+            email: res.email,
+            role: res.role,
+          });
+        } else {
+          onAuthSuccess(res.token, res.email, res.role);
+          onNavigate('/admin');
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to create account.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (password.length < 1) {
       setError('Please enter your password.');
       return;
     }
-    setError(null);
     setSubmitting(true);
     try {
-      const res = needsSetup
-        ? await setupInitialAdmin(email.trim(), password)
-        : await loginAdmin(email.trim(), password);
-      onAuthSuccess(res.token, res.email);
+      const res = await loginAdmin(email.trim(), password);
+      onAuthSuccess(res.token, res.email, res.role);
       onNavigate('/admin');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
@@ -581,6 +686,41 @@ export function SignInPage({
     }
   };
 
+  if (issuedRecovery) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-16">
+        <div className="bg-white border border-[#271316]/12 p-8 space-y-5">
+          <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+            Account Created
+          </p>
+          <h1 className="font-serif text-3xl text-[#271316] font-normal">
+            Save Your Recovery Code
+          </h1>
+          <p className="text-xs text-[#66585A] leading-relaxed">
+            Store this one-time personal recovery code safely. You can use it in{' '}
+            <strong>Forgot password</strong> anytime to reset access for{' '}
+            <strong>{issuedRecovery.email}</strong>.
+          </p>
+          <div className="p-4 bg-[#FCFBF9] border border-[#681420]/30 text-center">
+            <span className="font-mono text-lg tracking-widest font-semibold text-[#681420]">
+              {issuedRecovery.code}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onAuthSuccess(issuedRecovery.token, issuedRecovery.email, issuedRecovery.role);
+              onNavigate('/admin');
+            }}
+            className="w-full py-3 rounded-full bg-[#681420] hover:bg-[#7A1A27] text-white text-xs font-medium"
+          >
+            Continue to Dashboard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-md mx-auto px-4 py-16">
       <div className="bg-white border border-[#271316]/12 p-8">
@@ -588,10 +728,53 @@ export function SignInPage({
           Client &amp; Admin Portal
         </p>
         <h1 className="font-serif text-3xl text-[#271316] font-normal mt-2">
-          {needsSetup ? 'Claim Admin Access' : 'Sign in'}
+          {mode === 'signup'
+            ? needsSetup
+              ? 'Claim Admin Access'
+              : 'Create Account'
+            : mode === 'forgot'
+              ? 'Reset Password'
+              : 'Sign in'}
         </h1>
-        {needsSetup && !loadingStatus && (
-          <p className="mt-2 text-xs text-[#66585A] leading-relaxed">
+
+        <div className="mt-4 flex flex-wrap gap-2 border-b border-[#271316]/10 pb-3 text-xs">
+          <button
+            type="button"
+            onClick={() => switchMode('signin')}
+            className={`px-3 py-1 rounded-[3px] ${
+              mode === 'signin'
+                ? 'bg-[#681420] text-white font-medium'
+                : 'text-[#66585A] hover:text-[#271316]'
+            }`}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode('signup')}
+            className={`px-3 py-1 rounded-[3px] ${
+              mode === 'signup'
+                ? 'bg-[#681420] text-white font-medium'
+                : 'text-[#66585A] hover:text-[#271316]'
+            }`}
+          >
+            {needsSetup ? 'Claim Admin' : 'Create Account'}
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode('forgot')}
+            className={`px-3 py-1 rounded-[3px] ${
+              mode === 'forgot'
+                ? 'bg-[#681420] text-white font-medium'
+                : 'text-[#66585A] hover:text-[#271316]'
+            }`}
+          >
+            Forgot Password
+          </button>
+        </div>
+
+        {mode === 'signup' && needsSetup && !loadingStatus && (
+          <p className="mt-3 text-xs text-[#66585A] leading-relaxed">
             First-run setup: create your owner admin credentials to manage site survey enquiries
             and newsletter subscribers.
           </p>
@@ -600,24 +783,82 @@ export function SignInPage({
         {loadingStatus ? (
           <p className="mt-6 text-xs text-[#66585A]">Checking portal status...</p>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+            {mode === 'signup' && !needsSetup && (
+              <div>
+                <label htmlFor="signup-name" className="block text-xs font-medium mb-1">
+                  Full Name
+                </label>
+                <input
+                  id="signup-name"
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Enter your full name"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15"
+                />
+              </div>
+            )}
+
             <div>
               <label htmlFor="signin-email" className="block text-xs font-medium mb-1">
-                Admin Email Address
+                {mode === 'signup' && needsSetup ? 'Admin Email Address' : 'Email Address'}
               </label>
               <input
                 id="signin-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@laaldeenandsons.com"
+                placeholder="name@example.com"
                 className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15"
               />
             </div>
+
+            {mode === 'forgot' && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSendResetCode}
+                  disabled={sendingReset}
+                  className="w-full py-2.5 rounded-full border border-[#681420] text-[#681420] hover:bg-[#681420]/5 disabled:opacity-60 text-xs font-medium"
+                >
+                  {sendingReset ? 'Sending Request...' : 'Send Reset Code to Email'}
+                </button>
+                <div>
+                  <label htmlFor="reset-code" className="block text-xs font-medium mb-1">
+                    Recovery Code or Email Reset Code
+                  </label>
+                  <input
+                    id="reset-code"
+                    type="text"
+                    value={resetCode}
+                    onChange={(e) => setResetCode(e.target.value)}
+                    placeholder="e.g. A1B2-C3D4"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 uppercase"
+                  />
+                </div>
+              </>
+            )}
+
             <div>
-              <label htmlFor="signin-password" className="block text-xs font-medium mb-1">
-                {needsSetup ? 'Choose Admin Password (min 8 chars)' : 'Password'}
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label htmlFor="signin-password" className="block text-xs font-medium">
+                  {mode === 'forgot'
+                    ? 'New Password (min 8 chars)'
+                    : mode === 'signup'
+                      ? 'Choose Password (min 8 chars)'
+                      : 'Password'}
+                </label>
+                {mode === 'signin' && (
+                  <button
+                    type="button"
+                    onClick={() => switchMode('forgot')}
+                    className="text-[11px] text-[#771926] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
               <input
                 id="signin-password"
                 type="password"
@@ -626,18 +867,57 @@ export function SignInPage({
                 className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15"
               />
             </div>
+
+            {mode === 'signup' && (
+              <div>
+                <label htmlFor="signup-confirm" className="block text-xs font-medium mb-1">
+                  Confirm Password
+                </label>
+                <input
+                  id="signup-confirm"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15"
+                />
+              </div>
+            )}
+
+            {notice && (
+              <p className="text-xs text-[#271316] bg-[#FCFBF9] border border-[#271316]/15 p-3">
+                {notice}
+              </p>
+            )}
             {error && <p className="text-xs text-[#9E1B2B]">{error}</p>}
+
             <button
               type="submit"
               disabled={submitting}
               className="w-full py-3 rounded-full bg-[#681420] hover:bg-[#7A1A27] disabled:opacity-60 text-white text-xs font-medium"
             >
               {submitting
-                ? 'Authenticating...'
-                : needsSetup
-                  ? 'Create Admin Account'
-                  : 'Sign in'}
+                ? 'Please wait...'
+                : mode === 'forgot'
+                  ? 'Reset Password'
+                  : mode === 'signup'
+                    ? needsSetup
+                      ? 'Create Admin Account'
+                      : 'Create Account'
+                    : 'Sign in'}
             </button>
+
+            {mode === 'signin' && (
+              <p className="text-center text-xs text-[#66585A] pt-1">
+                Don&apos;t have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('signup')}
+                  className="text-[#771926] font-medium hover:underline"
+                >
+                  Sign up
+                </button>
+              </p>
+            )}
           </form>
         )}
       </div>

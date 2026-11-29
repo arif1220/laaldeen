@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export type EnquiryStatus = 'New' | 'Survey Scheduled' | 'Quoted' | 'Completed';
+export type UserRole = 'admin' | 'client';
 
 export interface UploadedImageMeta {
   filename: string;
@@ -40,10 +41,24 @@ export interface AdminAccountRecord {
   claimedAt: string;
 }
 
+export interface UserAccountRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  passwordHash: string;
+  salt: string;
+  recoveryCodeHash: string;
+  resetCodeHash?: string | null;
+  resetCodeExpiresAt?: string | null;
+  createdAt: string;
+}
+
 export interface DatabaseState {
   enquiries: EnquiryRecord[];
   newsletter: NewsletterRecord[];
   admin: AdminAccountRecord | null;
+  users: UserAccountRecord[];
 }
 
 export interface IncomingImagePayload {
@@ -52,26 +67,7 @@ export interface IncomingImagePayload {
   dataBase64: string;
 }
 
-let RUNTIME_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
-
-export function initSessionSecret(dataDir: string): void {
-  const envSecret = process.env.SESSION_SECRET?.trim();
-  if (envSecret && envSecret.length >= 16) return;
-  const secretPath = path.join(path.resolve(dataDir), '.session_secret');
-  try {
-    if (fs.existsSync(secretPath)) {
-      const stored = fs.readFileSync(secretPath, 'utf8').trim();
-      if (stored.length >= 32) {
-        RUNTIME_SESSION_SECRET = stored;
-        return;
-      }
-    }
-    fs.mkdirSync(path.dirname(secretPath), { recursive: true });
-    fs.writeFileSync(secretPath, RUNTIME_SESSION_SECRET, { encoding: 'utf8', mode: 0o600 });
-  } catch {
-    // fallback to in-memory runtime secret
-  }
-}
+const RUNTIME_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getSessionSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
@@ -99,10 +95,26 @@ export function constantTimeStringEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-export function createSessionToken(email: string, ttlSeconds = 60 * 60 * 12): string {
+export function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value.trim().toUpperCase(), 'utf8').digest('hex');
+}
+
+export function generateRecoveryCode(): string {
+  const part1 = crypto.randomBytes(2).toString('hex').toUpperCase();
+  const part2 = crypto.randomBytes(2).toString('hex').toUpperCase();
+  return `${part1}-${part2}`;
+}
+
+export function createSessionToken(
+  email: string,
+  ttlSeconds = 60 * 60 * 12,
+  role: UserRole = 'admin',
+  fullName?: string
+): string {
   const payload = {
     sub: email,
-    role: 'admin',
+    role,
+    name: fullName || undefined,
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
     jti: crypto.randomBytes(8).toString('hex'),
   };
@@ -114,7 +126,9 @@ export function createSessionToken(email: string, ttlSeconds = 60 * 60 * 12): st
   return `${encoded}.${sig}`;
 }
 
-export function verifySessionToken(token: string): { email: string } | null {
+export function verifySessionToken(
+  token: string
+): { email: string; role: UserRole; fullName?: string } | null {
   if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
@@ -132,17 +146,18 @@ export function verifySessionToken(token: string): { email: string } | null {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
       sub?: string;
       role?: string;
+      name?: string;
       exp?: number;
     };
     if (
       !parsed.sub ||
-      parsed.role !== 'admin' ||
+      (parsed.role !== 'admin' && parsed.role !== 'client') ||
       typeof parsed.exp !== 'number' ||
       parsed.exp < Math.floor(Date.now() / 1000)
     ) {
       return null;
     }
-    return { email: parsed.sub };
+    return { email: parsed.sub, role: parsed.role, fullName: parsed.name };
   } catch {
     return null;
   }
@@ -195,12 +210,12 @@ export class AppStore {
     this.uploadsDir = path.join(this.dataDir, 'uploads');
     fs.mkdirSync(this.dataDir, { recursive: true });
     fs.mkdirSync(this.uploadsDir, { recursive: true });
-    initSessionSecret(this.dataDir);
     if (!fs.existsSync(this.dbPath)) {
       const initial: DatabaseState = {
         enquiries: [],
         newsletter: [],
         admin: null,
+        users: [],
       };
       fs.writeFileSync(this.dbPath, JSON.stringify(initial, null, 2), 'utf8');
     }
@@ -214,9 +229,10 @@ export class AppStore {
         enquiries: Array.isArray(parsed.enquiries) ? parsed.enquiries : [],
         newsletter: Array.isArray(parsed.newsletter) ? parsed.newsletter : [],
         admin: parsed.admin ?? null,
+        users: Array.isArray(parsed.users) ? parsed.users : [],
       };
     } catch {
-      return { enquiries: [], newsletter: [], admin: null };
+      return { enquiries: [], newsletter: [], admin: null, users: [] };
     }
   }
 
@@ -244,14 +260,19 @@ export class AppStore {
       };
     }
     const state = this.readState();
+    const adminUser = state.users.find((u) => u.role === 'admin');
+    const hasAdmin = state.admin !== null || adminUser !== undefined;
     return {
-      needsSetup: state.admin === null,
+      needsSetup: !hasAdmin,
       configuredByEnv: false,
-      adminEmail: state.admin?.email ?? null,
+      adminEmail: state.admin?.email ?? adminUser?.email ?? null,
     };
   }
 
-  public async claimInitialAdmin(email: string, password: string): Promise<{ ok: boolean; error?: string }> {
+  public async claimInitialAdmin(
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string; recoveryCode?: string }> {
     const envPass = process.env.ADMIN_PASSCODE?.trim();
     if (envPass) {
       return { ok: false, error: 'Admin password is already configured via server environment.' };
@@ -265,39 +286,221 @@ export class AppStore {
     }
 
     return this.mutateState((state) => {
-      if (state.admin !== null) {
+      if (state.admin !== null || state.users.some((u) => u.role === 'admin')) {
         return { ok: false, error: 'Admin account has already been claimed.' };
       }
       const { hash, salt } = hashPassword(password);
+      const recoveryCode = generateRecoveryCode();
       state.admin = {
         email: cleanEmail,
         passwordHash: hash,
         salt,
         claimedAt: new Date().toISOString(),
       };
+      if (!state.users.some((u) => u.email === cleanEmail)) {
+        state.users.push({
+          id: `USR-${crypto.randomBytes(6).toString('hex')}`,
+          fullName: 'Portal Owner',
+          email: cleanEmail,
+          role: 'admin',
+          passwordHash: hash,
+          salt,
+          recoveryCodeHash: sha256Hex(recoveryCode),
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return { ok: true, recoveryCode };
+    });
+  }
+
+  public async registerUser(input: {
+    fullName: string;
+    email: string;
+    password: string;
+  }): Promise<{
+    ok: boolean;
+    error?: string;
+    user?: { email: string; role: UserRole; fullName: string };
+    recoveryCode?: string;
+  }> {
+    const fullName = input.fullName.trim().slice(0, 120);
+    const cleanEmail = input.email.trim().toLowerCase().slice(0, 160);
+    const password = input.password;
+
+    if (fullName.length < 2) {
+      return { ok: false, error: 'Please enter your full name.' };
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Please enter a valid email address.' };
+    }
+    if (password.length < 8) {
+      return { ok: false, error: 'Password must be at least 8 characters.' };
+    }
+
+    const envAdminExists = Boolean(process.env.ADMIN_PASSCODE?.trim());
+
+    return this.mutateState((state) => {
+      const emailTaken =
+        state.users.some((u) => u.email === cleanEmail) ||
+        (state.admin?.email.toLowerCase() === cleanEmail);
+      if (emailTaken) {
+        return { ok: false, error: 'An account with this email already exists. Please sign in.' };
+      }
+
+      const hasAdmin =
+        envAdminExists || state.admin !== null || state.users.some((u) => u.role === 'admin');
+      const role: UserRole = hasAdmin ? 'client' : 'admin';
+      const { hash, salt } = hashPassword(password);
+      const recoveryCode = generateRecoveryCode();
+      const now = new Date().toISOString();
+
+      state.users.push({
+        id: `USR-${crypto.randomBytes(6).toString('hex')}`,
+        fullName,
+        email: cleanEmail,
+        role,
+        passwordHash: hash,
+        salt,
+        recoveryCodeHash: sha256Hex(recoveryCode),
+        createdAt: now,
+      });
+
+      if (role === 'admin') {
+        state.admin = {
+          email: cleanEmail,
+          passwordHash: hash,
+          salt,
+          claimedAt: now,
+        };
+      }
+
+      return {
+        ok: true,
+        user: { email: cleanEmail, role, fullName },
+        recoveryCode,
+      };
+    });
+  }
+
+  public verifyUserCredentials(
+    email: string,
+    password: string
+  ): { ok: boolean; email?: string; role?: UserRole; fullName?: string } {
+    const cleanEmail = email.trim().toLowerCase();
+    const state = this.readState();
+    const user = state.users.find((u) => u.email.toLowerCase() === cleanEmail);
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+
+    if (envPass) {
+      const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+      const canUseEnvAdmin = explicitEnvEmail
+        ? cleanEmail === explicitEnvEmail
+        : user?.role !== 'client';
+      if (canUseEnvAdmin && constantTimeStringEqual(password, envPass)) {
+        return {
+          ok: true,
+          email: explicitEnvEmail || cleanEmail || 'admin@laaldeenandsons.com',
+          role: 'admin',
+          fullName: 'Portal Owner',
+        };
+      }
+    }
+
+    if (user && verifyPassword(password, user.passwordHash, user.salt)) {
+      return { ok: true, email: user.email, role: user.role, fullName: user.fullName };
+    }
+
+    if (state.admin && cleanEmail === state.admin.email.toLowerCase()) {
+      const valid = verifyPassword(password, state.admin.passwordHash, state.admin.salt);
+      if (valid) {
+        return { ok: true, email: state.admin.email, role: 'admin', fullName: 'Portal Owner' };
+      }
+    }
+
+    return { ok: false };
+  }
+
+  public verifyAdminCredentials(email: string, password: string): { ok: boolean; adminEmail?: string } {
+    const res = this.verifyUserCredentials(email, password);
+    if (res.ok && res.role === 'admin' && res.email) {
+      return { ok: true, adminEmail: res.email };
+    }
+    return { ok: false };
+  }
+
+  public async createPasswordResetCode(email: string): Promise<{ created: boolean; code?: string; email?: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) return { created: false };
+
+    return this.mutateState((state) => {
+      const user = state.users.find((u) => u.email.toLowerCase() === cleanEmail);
+      if (!user) {
+        return { created: false };
+      }
+      const code = generateRecoveryCode();
+      user.resetCodeHash = sha256Hex(code);
+      user.resetCodeExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      return { created: true, code, email: user.email };
+    });
+  }
+
+  public async resetPasswordWithCode(input: {
+    email: string;
+    code: string;
+    newPassword: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    const cleanEmail = input.email.trim().toLowerCase();
+    const cleanCode = input.code.trim().toUpperCase();
+    const newPassword = input.newPassword;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Please enter a valid email address.' };
+    }
+    if (!cleanCode) {
+      return { ok: false, error: 'Please enter your recovery or reset code.' };
+    }
+    if (newPassword.length < 8) {
+      return { ok: false, error: 'New password must be at least 8 characters.' };
+    }
+
+    const providedHash = sha256Hex(cleanCode);
+
+    return this.mutateState((state) => {
+      const user = state.users.find((u) => u.email.toLowerCase() === cleanEmail);
+      if (!user) {
+        return { ok: false, error: 'Invalid email or recovery/reset code.' };
+      }
+
+      const recoveryMatch = constantTimeStringEqual(providedHash, user.recoveryCodeHash);
+      const resetNotExpired =
+        Boolean(user.resetCodeExpiresAt) && new Date(user.resetCodeExpiresAt!).getTime() >= Date.now();
+      const resetMatch =
+        Boolean(user.resetCodeHash) &&
+        resetNotExpired &&
+        constantTimeStringEqual(providedHash, user.resetCodeHash!);
+
+      if (!recoveryMatch && !resetMatch) {
+        return { ok: false, error: 'Invalid or expired recovery/reset code.' };
+      }
+
+      const { hash, salt } = hashPassword(newPassword);
+      user.passwordHash = hash;
+      user.salt = salt;
+      user.resetCodeHash = null;
+      user.resetCodeExpiresAt = null;
+
+      if (user.role === 'admin' && state.admin && state.admin.email.toLowerCase() === cleanEmail) {
+        state.admin.passwordHash = hash;
+        state.admin.salt = salt;
+      }
+
       return { ok: true };
     });
   }
 
-  public verifyAdminCredentials(email: string, password: string): { ok: boolean; adminEmail?: string } {
-    const cleanEmail = email.trim().toLowerCase();
-    const envPass = process.env.ADMIN_PASSCODE?.trim();
-    if (envPass) {
-      const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-      if (explicitEnvEmail && cleanEmail !== explicitEnvEmail) {
-        return { ok: false };
-      }
-      if (constantTimeStringEqual(password, envPass)) {
-        return { ok: true, adminEmail: explicitEnvEmail || cleanEmail || 'admin@laaldeenandsons.com' };
-      }
-      return { ok: false };
-    }
-
-    const state = this.readState();
-    if (!state.admin) return { ok: false };
-    if (cleanEmail !== state.admin.email.toLowerCase()) return { ok: false };
-    const valid = verifyPassword(password, state.admin.passwordHash, state.admin.salt);
-    return valid ? { ok: true, adminEmail: state.admin.email } : { ok: false };
+  public listClientEnquiries(email: string): EnquiryRecord[] {
+    const clean = email.trim().toLowerCase();
+    return this.readState().enquiries.filter((e) => e.email.toLowerCase() === clean);
   }
 
   public saveUploadedImages(images: IncomingImagePayload[]): UploadedImageMeta[] {

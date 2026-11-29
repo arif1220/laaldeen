@@ -30,6 +30,7 @@ import {
   LegalPage,
 } from './pages/LaaldeenPages';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import type { UserRole } from './utils/apiClient';
 
 function normalizePath(pathname: string): string {
   if (!pathname || pathname === '') return '/';
@@ -42,9 +43,10 @@ export default function App() {
   const [currentPath, setCurrentPath] = useState<string>(() =>
     normalizePath(window.location.pathname)
   );
-  // Keep admin Bearer session token strictly in React memory (never localStorage)
+  // Keep session token strictly in React memory (never localStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
+  const [authRole, setAuthRole] = useState<UserRole | null>(null);
 
   useEffect(() => {
     const onPopState = () => {
@@ -63,15 +65,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const handleAuthSuccess = useCallback((token: string, email: string) => {
+  const handleAuthSuccess = useCallback((token: string, email: string, role: UserRole) => {
     setAdminToken(token);
     setAdminEmail(email);
+    setAuthRole(role);
   }, []);
 
   const handleSignOut = useCallback(() => {
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     setAdminToken(null);
     setAdminEmail(null);
+    setAuthRole(null);
     navigate('/sign-in');
   }, [navigate]);
 
@@ -88,6 +92,7 @@ export default function App() {
     currentPath === '/estimate' ||
     currentPath === '/sign-in' ||
     currentPath === '/admin' ||
+    currentPath === '/portal' ||
     currentPath === '/privacy' ||
     currentPath === '/terms';
 
@@ -180,11 +185,12 @@ export default function App() {
         />
       );
     }
-    if (currentPath === '/admin') {
+    if (currentPath === '/admin' || currentPath === '/portal') {
       return (
         <AdminDashboardPage
           token={adminToken}
           adminEmail={adminEmail}
+          role={authRole ?? 'admin'}
           onSignOut={handleSignOut}
           onNavigate={navigate}
         />

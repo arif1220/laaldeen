@@ -35,11 +35,28 @@ function extractBearerToken(req: Request): string | null {
   return header.slice(7).trim();
 }
 
+function requireAuth(req: Request, res: Response, next: NextFunction): void {
+  const token = extractBearerToken(req);
+  const session = token ? verifySessionToken(token) : null;
+  if (!session) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  res.locals.userEmail = session.email;
+  res.locals.userRole = session.role;
+  res.locals.userName = session.fullName;
+  next();
+}
+
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const token = extractBearerToken(req);
   const session = token ? verifySessionToken(token) : null;
   if (!session) {
     res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  if (session.role !== 'admin') {
+    res.status(403).json({ error: 'Admin privileges required.' });
     return;
   }
   res.locals.adminEmail = session.email;
@@ -161,6 +178,8 @@ async function startServer() {
       configuredByEnv: status.configuredByEnv,
       authenticated: session !== null,
       email: session?.email ?? null,
+      role: session?.role ?? null,
+      fullName: session?.fullName ?? null,
     });
   });
 
@@ -175,26 +194,128 @@ async function startServer() {
       return;
     }
     const cleanEmail = email.trim().toLowerCase();
-    const token = createSessionToken(cleanEmail);
-    res.status(201).json({ token, email: cleanEmail });
+    const token = createSessionToken(cleanEmail, 60 * 60 * 12, 'admin', 'Portal Owner');
+    res.status(201).json({
+      token,
+      email: cleanEmail,
+      role: 'admin',
+      fullName: 'Portal Owner',
+      recoveryCode: result.recoveryCode,
+    });
   });
 
-  // Auth: Sign in
+  // Auth: Create Account (first account becomes admin if unclaimed & no env passcode; subsequent accounts are clients)
+  app.post('/api/auth/register', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const fullName = String(body.fullName ?? '');
+    const email = String(body.email ?? '');
+    const password = String(body.password ?? '');
+    const result = await store.registerUser({ fullName, email, password });
+    if (!result.ok || !result.user) {
+      res.status(400).json({ error: result.error ?? 'Unable to create account.' });
+      return;
+    }
+    const token = createSessionToken(
+      result.user.email,
+      60 * 60 * 12,
+      result.user.role,
+      result.user.fullName
+    );
+    res.status(201).json({
+      token,
+      email: result.user.email,
+      role: result.user.role,
+      fullName: result.user.fullName,
+      recoveryCode: result.recoveryCode,
+    });
+  });
+
+  // Auth: Sign in (supports both admin and client accounts)
   app.post('/api/auth/login', (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const email = String(body.email ?? '');
     const password = String(body.password ?? '');
-    const check = store.verifyAdminCredentials(email, password);
-    if (!check.ok || !check.adminEmail) {
+    const check = store.verifyUserCredentials(email, password);
+    if (!check.ok || !check.email || !check.role) {
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
-    const token = createSessionToken(check.adminEmail);
-    res.json({ token, email: check.adminEmail });
+    const token = createSessionToken(check.email, 60 * 60 * 12, check.role, check.fullName);
+    res.json({
+      token,
+      email: check.email,
+      role: check.role,
+      fullName: check.fullName ?? null,
+    });
+  });
+
+  // Auth: Forgot Password — generates one-time reset code & emails if RESEND_API_KEY is configured
+  app.post('/api/auth/forgot-password', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+
+    const issued = await store.createPasswordResetCode(email);
+    let emailSent = false;
+
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() || 'LAALDEEN & SONS <onboarding@resend.dev>';
+    if (issued.created && issued.code && issued.email && resendKey) {
+      try {
+        const mailRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [issued.email],
+            subject: "LAALDEEN & SON'S — Password Reset Code",
+            text: `Your password reset code is: ${issued.code}\n\nThis code expires in 15 minutes.`,
+          }),
+        });
+        emailSent = mailRes.ok;
+      } catch {
+        emailSent = false;
+      }
+    }
+
+    res.json({
+      ok: true,
+      emailSent,
+      message: emailSent
+        ? 'If an account exists for that email, a 15-minute reset code has been sent.'
+        : 'Reset request processed. Enter your email, your personal Recovery Code (saved at signup), and a new password below.',
+    });
+  });
+
+  // Auth: Reset Password using recovery code or emailed reset code
+  app.post('/api/auth/reset-password', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const email = String(body.email ?? '');
+    const code = String(body.code ?? '');
+    const newPassword = String(body.newPassword ?? '');
+
+    const result = await store.resetPasswordWithCode({ email, code, newPassword });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error ?? 'Unable to reset password.' });
+      return;
+    }
+    res.json({ ok: true, message: 'Password updated successfully. You can now sign in.' });
   });
 
   app.post('/api/auth/logout', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  // Client: View only own submitted enquiries
+  app.get('/api/client/enquiries', requireAuth, (_req, res) => {
+    const userEmail = String(res.locals.userEmail ?? '');
+    res.json({ enquiries: store.listClientEnquiries(userEmail) });
   });
 
   // Admin: List all enquiries
@@ -243,6 +364,11 @@ async function startServer() {
       return;
     }
     res.sendFile(resolved);
+  });
+
+  // Ensure unknown /api/* requests always return JSON 404 instead of SPA HTML
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API route not found.' });
   });
 
   // Serve frontend (Vite dev middleware in dev, dist/ static SPA in production)

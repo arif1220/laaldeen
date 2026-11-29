@@ -35,7 +35,19 @@ export interface IncomingImagePayload {
   dataBase64: string;
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
+export function normalizeApiBase(rawBase?: string): string {
+  const cleaned = (rawBase ?? '').trim().replace(/\/+$/, '');
+  if (!cleaned || !/^https?:\/\//i.test(cleaned)) {
+    const withoutLeadingApi = cleaned.replace(/^\/?api$/i, '');
+    if (!withoutLeadingApi) return '';
+    return withoutLeadingApi.startsWith('/') ? withoutLeadingApi.replace(/\/api$/i, '') : '';
+  }
+  return cleaned.replace(/\/api$/i, '');
+}
+
+const API_BASE = normalizeApiBase(
+  typeof import.meta !== 'undefined' ? (import.meta as { env?: { VITE_API_BASE?: string } }).env?.VITE_API_BASE : ''
+);
 
 async function requestJson<T>(
   path: string,
@@ -90,11 +102,15 @@ export async function subscribeNewsletter(
   );
 }
 
+export type UserRole = 'admin' | 'client';
+
 export async function fetchAuthStatus(token: string | null): Promise<{
   needsSetup: boolean;
   configuredByEnv: boolean;
   authenticated: boolean;
   email: string | null;
+  role: UserRole | null;
+  fullName: string | null;
 }> {
   return requestJson('/api/auth/status', { method: 'GET' }, token);
 }
@@ -102,21 +118,58 @@ export async function fetchAuthStatus(token: string | null): Promise<{
 export async function setupInitialAdmin(
   email: string,
   password: string
-): Promise<{ token: string; email: string }> {
+): Promise<{ token: string; email: string; role: UserRole; fullName?: string; recoveryCode?: string }> {
   return requestJson('/api/auth/setup', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
 }
 
+export async function registerAccount(
+  fullName: string,
+  email: string,
+  password: string
+): Promise<{ token: string; email: string; role: UserRole; fullName: string; recoveryCode?: string }> {
+  return requestJson('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ fullName, email, password }),
+  });
+}
+
 export async function loginAdmin(
   email: string,
   password: string
-): Promise<{ token: string; email: string }> {
+): Promise<{ token: string; email: string; role: UserRole; fullName?: string | null }> {
   return requestJson('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
+}
+
+export async function requestPasswordReset(
+  email: string
+): Promise<{ ok: boolean; emailSent: boolean; message: string }> {
+  return requestJson('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPasswordWithCode(
+  email: string,
+  code: string,
+  newPassword: string
+): Promise<{ ok: boolean; message: string }> {
+  return requestJson('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ email, code, newPassword }),
+  });
+}
+
+export async function fetchClientEnquiries(
+  token: string
+): Promise<{ enquiries: EnquiryRecord[] }> {
+  return requestJson('/api/client/enquiries', { method: 'GET' }, token);
 }
 
 export async function fetchAdminEnquiries(

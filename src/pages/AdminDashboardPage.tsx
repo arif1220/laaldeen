@@ -13,8 +13,10 @@ import {
   EnquiryRecord,
   EnquiryStatus,
   NewsletterRecord,
+  UserRole,
   fetchAdminEnquiries,
   fetchAdminNewsletter,
+  fetchClientEnquiries,
   updateAdminEnquiryStatus,
   deleteAdminEnquiry,
   getAdminUploadUrl,
@@ -23,6 +25,7 @@ import {
 interface AdminDashboardPageProps {
   token: string | null;
   adminEmail: string | null;
+  role: UserRole;
   onSignOut: () => void;
   onNavigate: (path: string) => void;
 }
@@ -90,9 +93,11 @@ function SecureAttachmentPreview({
 export function AdminDashboardPage({
   token,
   adminEmail,
+  role,
   onSignOut,
   onNavigate,
 }: AdminDashboardPageProps) {
+  const isAdmin = role === 'admin';
   const [enquiries, setEnquiries] = useState<EnquiryRecord[]>([]);
   const [subscribers, setSubscribers] = useState<NewsletterRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -104,18 +109,24 @@ export function AdminDashboardPage({
     setLoading(true);
     setError(null);
     try {
-      const [enqRes, newsRes] = await Promise.all([
-        fetchAdminEnquiries(token),
-        fetchAdminNewsletter(token),
-      ]);
-      setEnquiries(enqRes.enquiries);
-      setSubscribers(newsRes.subscribers);
+      if (isAdmin) {
+        const [enqRes, newsRes] = await Promise.all([
+          fetchAdminEnquiries(token),
+          fetchAdminNewsletter(token),
+        ]);
+        setEnquiries(enqRes.enquiries);
+        setSubscribers(newsRes.subscribers);
+      } else {
+        const enqRes = await fetchClientEnquiries(token);
+        setEnquiries(enqRes.enquiries);
+        setSubscribers([]);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load dashboard data.');
+      setError(err instanceof Error ? err.message : 'Unable to load portal data.');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, isAdmin]);
 
   useEffect(() => {
     if (!token) {
@@ -130,6 +141,7 @@ export function AdminDashboardPage({
   }
 
   const handleStatusChange = async (id: string, status: EnquiryStatus) => {
+    if (!isAdmin) return;
     try {
       const { enquiry } = await updateAdminEnquiryStatus(token, id, status);
       setEnquiries((prev) => prev.map((e) => (e.id === id ? enquiry : e)));
@@ -139,6 +151,7 @@ export function AdminDashboardPage({
   };
 
   const handleDelete = async (id: string) => {
+    if (!isAdmin) return;
     try {
       await deleteAdminEnquiry(token, id);
       setEnquiries((prev) => prev.filter((e) => e.id !== id));
@@ -152,17 +165,28 @@ export function AdminDashboardPage({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#271316]/12 pb-6">
         <div>
           <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-            LAALDEEN &amp; SON&apos;S · Operations Console
+            {isAdmin ? "LAALDEEN & SON'S · Operations Console" : "LAALDEEN & SON'S · Client Portal"}
           </p>
           <h1 className="font-serif text-4xl text-[#271316] font-normal mt-1">
-            Site Survey &amp; Enquiry Manager
+            {isAdmin ? 'Site Survey & Enquiry Manager' : 'My Site Survey Enquiries'}
           </h1>
           {adminEmail && (
-            <p className="text-xs text-[#66585A] mt-1">Signed in as {adminEmail}</p>
+            <p className="text-xs text-[#66585A] mt-1">
+              Signed in as {adminEmail} ({isAdmin ? 'Admin' : 'Client'})
+            </p>
           )}
         </div>
 
         <div className="flex items-center gap-3">
+          {!isAdmin && (
+            <button
+              type="button"
+              onClick={() => onNavigate('/tiles-crafts/book-survey')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#681420] text-xs font-medium text-[#681420] hover:bg-[#681420]/5"
+            >
+              <span>Book New Survey</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={loadData}
@@ -183,30 +207,32 @@ export function AdminDashboardPage({
       </div>
 
       {/* Tabs */}
-      <div className="mt-6 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('enquiries')}
-          className={`px-4 py-2 text-xs font-medium rounded-[4px] border ${
-            activeTab === 'enquiries'
-              ? 'bg-[#681420] text-white border-[#681420]'
-              : 'bg-white text-[#271316] border-[#271316]/15'
-          }`}
-        >
-          Site Survey Enquiries ({enquiries.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('newsletter')}
-          className={`px-4 py-2 text-xs font-medium rounded-[4px] border ${
-            activeTab === 'newsletter'
-              ? 'bg-[#681420] text-white border-[#681420]'
-              : 'bg-white text-[#271316] border-[#271316]/15'
-          }`}
-        >
-          Newsletter Subscribers ({subscribers.length})
-        </button>
-      </div>
+      {isAdmin && (
+        <div className="mt-6 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('enquiries')}
+            className={`px-4 py-2 text-xs font-medium rounded-[4px] border ${
+              activeTab === 'enquiries'
+                ? 'bg-[#681420] text-white border-[#681420]'
+                : 'bg-white text-[#271316] border-[#271316]/15'
+            }`}
+          >
+            Site Survey Enquiries ({enquiries.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('newsletter')}
+            className={`px-4 py-2 text-xs font-medium rounded-[4px] border ${
+              activeTab === 'newsletter'
+                ? 'bg-[#681420] text-white border-[#681420]'
+                : 'bg-white text-[#271316] border-[#271316]/15'
+            }`}
+          >
+            Newsletter Subscribers ({subscribers.length})
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="mt-6 p-4 bg-[#FFF5F5] border border-[#9E1B2B]/30 text-xs text-[#9E1B2B]">
@@ -256,31 +282,39 @@ export function AdminDashboardPage({
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <label htmlFor={`status-${item.id}`} className="sr-only">
-                      Status for {item.fullName}
-                    </label>
-                    <select
-                      id={`status-${item.id}`}
-                      value={item.status}
-                      onChange={(e) =>
-                        handleStatusChange(item.id, e.target.value as EnquiryStatus)
-                      }
-                      className="px-3 py-1.5 text-xs bg-[#FCFBF9] border border-[#271316]/20"
-                    >
-                      {STATUS_OPTIONS.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(item.id)}
-                      aria-label={`Delete enquiry ${item.id}`}
-                      className="p-2 border border-[#271316]/15 text-[#66585A] hover:text-[#9E1B2B] hover:border-[#9E1B2B]/40"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {isAdmin ? (
+                      <>
+                        <label htmlFor={`status-${item.id}`} className="sr-only">
+                          Status for {item.fullName}
+                        </label>
+                        <select
+                          id={`status-${item.id}`}
+                          value={item.status}
+                          onChange={(e) =>
+                            handleStatusChange(item.id, e.target.value as EnquiryStatus)
+                          }
+                          className="px-3 py-1.5 text-xs bg-[#FCFBF9] border border-[#271316]/20"
+                        >
+                          {STATUS_OPTIONS.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item.id)}
+                          aria-label={`Delete enquiry ${item.id}`}
+                          className="p-2 border border-[#271316]/15 text-[#66585A] hover:text-[#9E1B2B] hover:border-[#9E1B2B]/40"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
+                    ) : (
+                      <span className="px-3 py-1 text-xs font-medium bg-[#FCFBF9] border border-[#271316]/15 text-[#771926]">
+                        {item.status}
+                      </span>
+                    )}
                   </div>
                 </div>
 
