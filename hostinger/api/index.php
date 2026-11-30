@@ -162,6 +162,19 @@ function hashCodeSha256(string $code): string
     return hash('sha256', strtoupper(trim($code)));
 }
 
+function maskEmailAddress(string $email): string
+{
+    $clean = strtolower(trim($email));
+    $atIdx = strpos($clean, '@');
+    if ($atIdx === false || $atIdx <= 0) {
+        return '';
+    }
+    $local = substr($clean, 0, $atIdx);
+    $domain = substr($clean, $atIdx + 1);
+    $visible = strlen($local) >= 3 ? substr($local, 0, 2) : substr($local, 0, 1);
+    return $visible . '***@' . $domain;
+}
+
 function createToken(string $email, string $secret, int $ttlSeconds = 43200, string $role = 'admin', string $fullName = ''): string
 {
     $payload = json_encode([
@@ -520,9 +533,12 @@ if ($method === 'GET' && $route === '/auth/status') {
     $session = verifyToken(extractBearerToken(), $sessionSecret);
 
     if ($envPass !== '') {
+        $envEmail = strtolower(trim((string)($config['admin_email'] ?? '')));
         respond(200, [
             'needsSetup' => false,
             'configuredByEnv' => true,
+            'hasEnvEmail' => $envEmail !== '',
+            'adminEmailHint' => $envEmail !== '' ? maskEmailAddress($envEmail) : null,
             'authenticated' => $session !== null,
             'email' => $session['email'] ?? null,
             'role' => $session['role'] ?? null,
@@ -530,8 +546,11 @@ if ($method === 'GET' && $route === '/auth/status') {
         ]);
     }
 
+    $claimedEmail = '';
     if ($pdo !== null) {
-        $count = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
+        $row = $pdo->query('SELECT email FROM admin_users LIMIT 1')->fetch();
+        $claimedEmail = is_array($row) ? (string)($row['email'] ?? '') : '';
+        $count = $claimedEmail !== '' ? 1 : 0;
     } else {
         $state = readJsonDb($uploadDir);
         $users = is_array($state['users'] ?? null) ? $state['users'] : [];
@@ -539,8 +558,14 @@ if ($method === 'GET' && $route === '/auth/status') {
         foreach ($users as $u) {
             if (($u['role'] ?? '') === 'admin') {
                 $hasAdminUser = true;
+                if ($claimedEmail === '') {
+                    $claimedEmail = (string)($u['email'] ?? '');
+                }
                 break;
             }
+        }
+        if (is_array($state['admin'] ?? null) && !empty($state['admin']['email'])) {
+            $claimedEmail = (string)$state['admin']['email'];
         }
         $count = ($state['admin'] !== null || $hasAdminUser) ? 1 : 0;
     }
@@ -548,6 +573,8 @@ if ($method === 'GET' && $route === '/auth/status') {
     respond(200, [
         'needsSetup' => $count === 0,
         'configuredByEnv' => false,
+        'hasEnvEmail' => false,
+        'adminEmailHint' => $claimedEmail !== '' ? maskEmailAddress($claimedEmail) : null,
         'authenticated' => $session !== null,
         'email' => $session['email'] ?? null,
         'role' => $session['role'] ?? null,

@@ -120,6 +120,16 @@ export function generateRecoveryCode(): string {
   return `${part1}-${part2}`;
 }
 
+export function maskEmail(email: string): string {
+  const clean = email.trim().toLowerCase();
+  const atIdx = clean.indexOf('@');
+  if (atIdx <= 0) return '';
+  const local = clean.slice(0, atIdx);
+  const domain = clean.slice(atIdx + 1);
+  const visible = local.length >= 3 ? local.slice(0, 2) : local.slice(0, 1);
+  return `${visible}***@${domain}`;
+}
+
 export function createSessionToken(
   email: string,
   ttlSeconds = 60 * 60 * 12,
@@ -266,22 +276,31 @@ export class AppStore {
     return result;
   }
 
-  public getAuthStatus(): { needsSetup: boolean; configuredByEnv: boolean; adminEmail: string | null } {
+  public getAuthStatus(): {
+    needsSetup: boolean;
+    configuredByEnv: boolean;
+    hasEnvEmail: boolean;
+    adminEmailHint: string | null;
+  } {
     const envPass = process.env.ADMIN_PASSCODE?.trim();
     if (envPass) {
+      const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
       return {
         needsSetup: false,
         configuredByEnv: true,
-        adminEmail: process.env.ADMIN_EMAIL?.trim() || 'admin@laaldeenandsons.com',
+        hasEnvEmail: Boolean(envEmail),
+        adminEmailHint: envEmail ? maskEmail(envEmail) : null,
       };
     }
     const state = this.readState();
     const adminUser = state.users.find((u) => u.role === 'admin');
     const hasAdmin = state.admin !== null || adminUser !== undefined;
+    const rawEmail = state.admin?.email ?? adminUser?.email ?? null;
     return {
       needsSetup: !hasAdmin,
       configuredByEnv: false,
-      adminEmail: state.admin?.email ?? adminUser?.email ?? null,
+      hasEnvEmail: false,
+      adminEmailHint: rawEmail ? maskEmail(rawEmail) : null,
     };
   }
 

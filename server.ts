@@ -193,6 +193,8 @@ async function startServer() {
     res.json({
       needsSetup: status.needsSetup,
       configuredByEnv: status.configuredByEnv,
+      hasEnvEmail: status.hasEnvEmail,
+      adminEmailHint: status.adminEmailHint,
       authenticated: session !== null,
       email: session?.email ?? null,
       role: session?.role ?? null,

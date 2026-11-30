@@ -284,7 +284,7 @@ const VALID_SHOWCASE_CATEGORIES: ReadonlySet<ShowcaseCategory> = new Set([
 
 export const DEFAULT_SITE_CONTENT: SiteContent = {
   company: {
-    logoUrl: '',
+    logoUrl: '/assets/laaldeen-logo.png',
     parentName: "LAALDEEN & SON'S",
     parentTagline: 'Building Excellence. Creating Legacies.',
     subBrandName: 'TILES CRAFTS',

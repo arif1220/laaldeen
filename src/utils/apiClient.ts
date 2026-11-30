@@ -113,6 +113,8 @@ export type UserRole = 'admin' | 'client';
 export async function fetchAuthStatus(token: string | null): Promise<{
   needsSetup: boolean;
   configuredByEnv: boolean;
+  hasEnvEmail?: boolean;
+  adminEmailHint?: string | null;
   authenticated: boolean;
   email: string | null;
   role: UserRole | null;

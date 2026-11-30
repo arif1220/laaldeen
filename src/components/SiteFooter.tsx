@@ -80,7 +80,7 @@ export function SiteFooter({
               <div>
                 <div className="flex items-center gap-3">
                   {logoSrc && !logoError && (
-                    <div className="h-10 min-w-[40px] max-w-[150px] bg-white/95 rounded-[2px] px-1.5 py-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                    <div className="h-10 min-w-[40px] max-w-[150px] border border-white/25 bg-[#630B1A] rounded-[2px] p-0 flex items-center justify-center shrink-0 overflow-hidden">
                       <img
                         src={logoSrc}
                         alt={`${company.subBrandName} logo`}
@@ -237,7 +237,7 @@ export function SiteFooter({
                   className="inline-block"
                 >
                   {logoSrc && !logoError && (
-                    <div className="inline-flex h-11 min-w-[44px] max-w-[160px] bg-white/95 rounded-[2px] px-1.5 py-0.5 mb-3 items-center justify-center overflow-hidden">
+                    <div className="inline-flex h-11 min-w-[44px] max-w-[160px] border border-white/25 bg-[#630B1A] rounded-[2px] p-0 mb-3 items-center justify-center overflow-hidden">
                       <img
                         src={logoSrc}
                         alt={`${company.parentName} logo`}

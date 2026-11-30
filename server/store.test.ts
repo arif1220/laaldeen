@@ -8,6 +8,7 @@ import {
   createSessionToken,
   verifySessionToken,
   detectImageMimeFromMagicBytes,
+  maskEmail,
 } from './store';
 
 function createTempStore(): { store: AppStore; dir: string } {
@@ -32,11 +33,14 @@ test('first-run admin claim locks itself after claiming and registerUser enforce
   const { store, dir } = createTempStore();
   try {
     assert.equal(store.getAuthStatus().needsSetup, true);
+    assert.equal(store.getAuthStatus().adminEmailHint, null);
 
     const claimed = await store.claimInitialAdmin('owner@laaldeenandsons.com', 'StrongPass123!');
     assert.equal(claimed.ok, true);
     assert.ok(claimed.recoveryCode && claimed.recoveryCode.includes('-'));
     assert.equal(store.getAuthStatus().needsSetup, false);
+    assert.equal(store.getAuthStatus().adminEmailHint, 'ow***@laaldeenandsons.com');
+    assert.equal(maskEmail('a@b.com'), 'a***@b.com');
 
     const secondClaim = await store.claimInitialAdmin('attacker@example.com', 'OtherPass123!');
     assert.equal(secondClaim.ok, false);
@@ -132,7 +136,7 @@ test('CMS siteContent CRUD persists edits and intentional empty-array deletions,
   try {
     const initial = store.getSiteContent();
     assert.ok(initial.tilesServices.length > 0);
-    assert.equal(initial.company.logoUrl, '');
+    assert.equal(initial.company.logoUrl, '/assets/laaldeen-logo.png');
 
     const updated = await store.updateSiteContent({
       ...initial,
@@ -148,15 +152,22 @@ test('CMS siteContent CRUD persists edits and intentional empty-array deletions,
     assert.equal(updated.company.parentTagline, 'Custom Engineering Tagline');
     assert.equal(updated.tilesServices.length, 0);
 
+    // Explicit clear persists as empty string when cleared intentionally
+    const cleared = await store.updateSiteContent({
+      ...updated,
+      company: { ...updated.company, logoUrl: '' },
+    });
+    assert.equal(cleared.company.logoUrl, '');
+
     // Reload directly from disk via a fresh AppStore instance
     const reloadedStore = new AppStore(dir);
     const persisted = reloadedStore.getSiteContent();
-    assert.equal(persisted.company.logoUrl, '/api/media/cms-00000000-0000-4000-8000-000000000001.png');
+    assert.equal(persisted.company.logoUrl, '');
     assert.equal(persisted.company.parentTagline, 'Custom Engineering Tagline');
     assert.equal(persisted.tilesServices.length, 0);
 
     const reset = await reloadedStore.resetSiteContent();
-    assert.equal(reset.company.logoUrl, '');
+    assert.equal(reset.company.logoUrl, '/assets/laaldeen-logo.png');
     assert.ok(reset.tilesServices.length > 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -215,6 +226,11 @@ test('configured ADMIN_EMAIL cannot register as client and logs in strictly as a
 
     process.env.ADMIN_EMAIL = 'owner@laaldeenandsons.com';
     process.env.ADMIN_PASSCODE = 'ServerAdminSecret99!';
+
+    const envStatus = store.getAuthStatus();
+    assert.equal(envStatus.configuredByEnv, true);
+    assert.equal(envStatus.hasEnvEmail, true);
+    assert.equal(envStatus.adminEmailHint, 'ow***@laaldeenandsons.com');
 
     // Attempting to register ADMIN_EMAIL again is blocked
     const dupReg = await store.registerUser({

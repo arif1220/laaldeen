@@ -17,6 +17,7 @@ import {
   EnquiryStatus,
   NewsletterRecord,
   UserRole,
+  fetchAuthStatus,
   fetchAdminEnquiries,
   fetchAdminNewsletter,
   fetchAdminUsers,
@@ -114,10 +115,15 @@ export function AdminDashboardPage({
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'enquiries' | 'newsletter' | 'cms' | 'users'>('enquiries');
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
-  const [unlockEmail, setUnlockEmail] = useState(adminEmail ?? '');
+  const [unlockEmail, setUnlockEmail] = useState('');
   const [unlockPassword, setUnlockPassword] = useState('');
   const [unlocking, setUnlocking] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
+  const [authDiagnostics, setAuthDiagnostics] = useState<{
+    configuredByEnv: boolean;
+    hasEnvEmail: boolean;
+    adminEmailHint: string | null;
+  } | null>(null);
 
   const loadData = useCallback(async () => {
     if (!token) return;
@@ -134,17 +140,30 @@ export function AdminDashboardPage({
         setSubscribers(newsRes.subscribers);
         setUserCount(usersRes.users.length);
       } else {
-        const enqRes = await fetchClientEnquiries(token);
+        const [enqRes, statusRes] = await Promise.all([
+          fetchClientEnquiries(token),
+          fetchAuthStatus(token).catch(() => null),
+        ]);
         setEnquiries(enqRes.enquiries);
         setSubscribers([]);
         setUserCount(0);
+        if (statusRes) {
+          setAuthDiagnostics({
+            configuredByEnv: Boolean(statusRes.configuredByEnv),
+            hasEnvEmail: Boolean(statusRes.hasEnvEmail),
+            adminEmailHint: statusRes.adminEmailHint ?? null,
+          });
+          if (statusRes.configuredByEnv && !statusRes.hasEnvEmail && adminEmail) {
+            setUnlockEmail((prev) => prev || adminEmail);
+          }
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load portal data.');
     } finally {
       setLoading(false);
     }
-  }, [token, isAdmin]);
+  }, [token, isAdmin, adminEmail]);
 
   useEffect(() => {
     if (!token) {
@@ -180,7 +199,11 @@ export function AdminDashboardPage({
       const res = await loginAdmin(unlockEmail.trim(), unlockPassword);
       if (res.role !== 'admin') {
         setUnlockError(
-          'This password belongs to a Client account. Enter your Admin Password (ADMIN_PASSCODE) to open the Admin Console & Website CMS.'
+          authDiagnostics?.configuredByEnv
+            ? 'This password belongs to a Client account. Enter your server ADMIN_PASSCODE (not your Client signup password) to open the Admin Console & Website CMS.'
+            : `This account only has Client access. Sign in with the Admin account (${
+                authDiagnostics?.adminEmailHint ?? 'claimed Admin'
+              }), or configure ADMIN_EMAIL & ADMIN_PASSCODE in server environment variables.`
         );
         return;
       }
@@ -316,8 +339,7 @@ export function AdminDashboardPage({
                 </h2>
                 <p className="text-xs text-[#66585A] mt-0.5">
                   You are signed in with a Client account. Looking for Website Content CMS, Logo
-                  Upload, or all customer enquiries? Sign in with your Admin Email and Admin
-                  Password (ADMIN_PASSCODE).
+                  Upload, User Access, or all customer enquiries? Switch to the Admin account below.
                 </p>
               </div>
             </div>
@@ -331,47 +353,99 @@ export function AdminDashboardPage({
           </div>
 
           {showAdminUnlock && (
-            <form
-              onSubmit={handleAdminUnlock}
-              className="pt-4 border-t border-[#271316]/10 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
-            >
-              <div>
-                <label htmlFor="admin-unlock-email" className="block text-xs font-medium mb-1">
-                  Admin Email
-                </label>
-                <input
-                  id="admin-unlock-email"
-                  type="email"
-                  value={unlockEmail}
-                  onChange={(e) => setUnlockEmail(e.target.value)}
-                  placeholder="admin@laaldeenandsons.com"
-                  className="w-full px-3 py-2 text-xs bg-[#FCFBF9] border border-[#271316]/15"
-                />
-              </div>
-              <div>
-                <label htmlFor="admin-unlock-pass" className="block text-xs font-medium mb-1">
-                  Admin Password (ADMIN_PASSCODE)
-                </label>
-                <input
-                  id="admin-unlock-pass"
-                  type="password"
-                  value={unlockPassword}
-                  onChange={(e) => setUnlockPassword(e.target.value)}
-                  placeholder="Enter server ADMIN_PASSCODE"
-                  className="w-full px-3 py-2 text-xs bg-[#FCFBF9] border border-[#271316]/15"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={unlocking}
-                className="py-2.5 px-4 rounded-full bg-[#681420] hover:bg-[#7A1A27] disabled:opacity-60 text-white text-xs font-medium"
-              >
-                {unlocking ? 'Verifying...' : 'Unlock Admin Console'}
-              </button>
-              {unlockError && (
-                <p className="sm:col-span-3 text-xs text-[#9E1B2B]">{unlockError}</p>
+            <div className="pt-4 border-t border-[#271316]/10 space-y-4">
+              {authDiagnostics && (
+                <div className="p-3 bg-[#FCFBF9] border border-[#271316]/12 text-xs text-[#271316] leading-relaxed space-y-1">
+                  {authDiagnostics.configuredByEnv ? (
+                    authDiagnostics.hasEnvEmail ? (
+                      <p>
+                        <strong>Server Admin mode active:</strong> Sign in with your configured{' '}
+                        <code>ADMIN_EMAIL</code> (
+                        <strong className="font-mono">{authDiagnostics.adminEmailHint}</strong>) and{' '}
+                        <code>ADMIN_PASSCODE</code>. Do not enter your Client signup password.
+                      </p>
+                    ) : (
+                      <p>
+                        <strong>Server ADMIN_PASSCODE is active:</strong> Enter your email and the
+                        server <code>ADMIN_PASSCODE</code> (not your Client signup password).
+                      </p>
+                    )
+                  ) : (
+                    <>
+                      <p>
+                        <strong>ADMIN_PASSCODE is not set in server environment variables.</strong>{' '}
+                        Admin access is currently locked to{' '}
+                        <strong className="font-mono">
+                          {authDiagnostics.adminEmailHint ?? 'an existing Admin account'}
+                        </strong>
+                        .
+                      </p>
+                      <p className="text-[#66585A]">
+                        If you are the site owner and want <strong>{adminEmail ?? 'your email'}</strong>{' '}
+                        to be Admin: add{' '}
+                        <code className="text-[#271316]">
+                          ADMIN_EMAIL={adminEmail ?? 'your-email@example.com'}
+                        </code>{' '}
+                        and <code className="text-[#271316]">ADMIN_PASSCODE=YourStrongPassword</code>{' '}
+                        in Hostinger Environment Variables and redeploy.
+                      </p>
+                    </>
+                  )}
+                </div>
               )}
-            </form>
+
+              <form
+                onSubmit={handleAdminUnlock}
+                className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+              >
+                <div>
+                  <label htmlFor="admin-unlock-email" className="block text-xs font-medium mb-1">
+                    Admin Email
+                  </label>
+                  <input
+                    id="admin-unlock-email"
+                    type="email"
+                    value={unlockEmail}
+                    onChange={(e) => setUnlockEmail(e.target.value)}
+                    placeholder={
+                      authDiagnostics?.adminEmailHint
+                        ? `e.g. ${authDiagnostics.adminEmailHint}`
+                        : 'admin@laaldeenandsons.com'
+                    }
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF9] border border-[#271316]/15"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="admin-unlock-pass" className="block text-xs font-medium mb-1">
+                    {authDiagnostics?.configuredByEnv
+                      ? 'Admin Password (ADMIN_PASSCODE)'
+                      : 'Admin Password'}
+                  </label>
+                  <input
+                    id="admin-unlock-pass"
+                    type="password"
+                    value={unlockPassword}
+                    onChange={(e) => setUnlockPassword(e.target.value)}
+                    placeholder={
+                      authDiagnostics?.configuredByEnv
+                        ? 'Enter server ADMIN_PASSCODE'
+                        : 'Enter Admin account password'
+                    }
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF9] border border-[#271316]/15"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={unlocking}
+                  className="py-2.5 px-4 rounded-full bg-[#681420] hover:bg-[#7A1A27] disabled:opacity-60 text-white text-xs font-medium"
+                >
+                  {unlocking ? 'Verifying...' : 'Unlock Admin Console'}
+                </button>
+                {unlockError && (
+                  <p className="sm:col-span-3 text-xs text-[#9E1B2B]">{unlockError}</p>
+                )}
+              </form>
+            </div>
           )}
         </div>
       )}

@@ -606,6 +606,7 @@ export function SignInPage({
   const [resetCode, setResetCode] = useState('');
   const [needsSetup, setNeedsSetup] = useState(false);
   const [configuredByEnv, setConfiguredByEnv] = useState(false);
+  const [adminEmailHint, setAdminEmailHint] = useState<string | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
@@ -625,6 +626,7 @@ export function SignInPage({
         if (!active) return;
         setNeedsSetup(res.needsSetup);
         setConfiguredByEnv(res.configuredByEnv);
+        setAdminEmailHint(res.adminEmailHint ?? null);
         if (res.needsSetup) {
           setMode('signup');
         }
@@ -857,7 +859,16 @@ export function SignInPage({
           <p className="mt-3 text-xs text-[#66585A] bg-[#FCFBF9] border border-[#271316]/10 p-3 leading-relaxed">
             Create Account registers a <strong>Client Portal</strong> account for tracking your own
             surveys. For full <strong>Admin &amp; Website CMS</strong> access, use{' '}
-            <strong>Sign in</strong> with your Admin Email &amp; Admin Password
+            <strong>Sign in</strong> with your Admin Email
+            {adminEmailHint ? (
+              <>
+                {' '}
+                (<span className="font-mono text-[#271316]">{adminEmailHint}</span>)
+              </>
+            ) : (
+              ''
+            )}{' '}
+            &amp; Admin Password
             {configuredByEnv ? ' (ADMIN_PASSCODE)' : ''}.
           </p>
         )}

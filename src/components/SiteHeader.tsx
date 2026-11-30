@@ -28,7 +28,7 @@ function LaaldeenCrest({ logoUrl, brandName }: { logoUrl?: string; brandName: st
 
   if (safeLogo && !imgError) {
     return (
-      <div className="h-9 sm:h-10 min-w-[36px] max-w-[140px] border border-white/25 bg-white/95 flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden px-1 py-0.5">
+      <div className="h-9 sm:h-10 min-w-[36px] max-w-[140px] border border-white/25 bg-[#630B1A] flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden p-0">
         <img
           src={safeLogo}
           alt={`${brandName} logo`}
@@ -239,7 +239,7 @@ export function SiteHeader({
               className="flex items-center gap-2.5 min-w-0 shrink"
             >
               {subLogo && !subLogoError && (
-                <div className="h-8 sm:h-9 min-w-[32px] max-w-[110px] border border-white/25 bg-white/95 flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden px-1 py-0.5">
+                <div className="h-8 sm:h-9 min-w-[32px] max-w-[110px] border border-white/25 bg-[#630B1A] flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden p-0">
                   <img
                     src={subLogo}
                     alt={`${company.subBrandName} logo`}
