@@ -9,6 +9,8 @@ import {
   MapPin,
   Image as ImageIcon,
   SlidersHorizontal,
+  ShieldCheck,
+  Users,
 } from 'lucide-react';
 import {
   EnquiryRecord,
@@ -17,17 +19,21 @@ import {
   UserRole,
   fetchAdminEnquiries,
   fetchAdminNewsletter,
+  fetchAdminUsers,
   fetchClientEnquiries,
   updateAdminEnquiryStatus,
   deleteAdminEnquiry,
   getAdminUploadUrl,
+  loginAdmin,
 } from '../utils/apiClient';
 import { CmsManager } from '../components/admin/CmsManager';
+import { UserAccessManager } from '../components/admin/UserAccessManager';
 
 interface AdminDashboardPageProps {
   token: string | null;
   adminEmail: string | null;
   role: UserRole;
+  onAuthSuccess?: (token: string, email: string, role: UserRole) => void;
   onSignOut: () => void;
   onNavigate: (path: string) => void;
 }
@@ -96,15 +102,22 @@ export function AdminDashboardPage({
   token,
   adminEmail,
   role,
+  onAuthSuccess,
   onSignOut,
   onNavigate,
 }: AdminDashboardPageProps) {
   const isAdmin = role === 'admin';
   const [enquiries, setEnquiries] = useState<EnquiryRecord[]>([]);
   const [subscribers, setSubscribers] = useState<NewsletterRecord[]>([]);
+  const [userCount, setUserCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'enquiries' | 'newsletter' | 'cms'>('enquiries');
+  const [activeTab, setActiveTab] = useState<'enquiries' | 'newsletter' | 'cms' | 'users'>('enquiries');
+  const [showAdminUnlock, setShowAdminUnlock] = useState(false);
+  const [unlockEmail, setUnlockEmail] = useState(adminEmail ?? '');
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!token) return;
@@ -112,16 +125,19 @@ export function AdminDashboardPage({
     setError(null);
     try {
       if (isAdmin) {
-        const [enqRes, newsRes] = await Promise.all([
+        const [enqRes, newsRes, usersRes] = await Promise.all([
           fetchAdminEnquiries(token),
           fetchAdminNewsletter(token),
+          fetchAdminUsers(token),
         ]);
         setEnquiries(enqRes.enquiries);
         setSubscribers(newsRes.subscribers);
+        setUserCount(usersRes.users.length);
       } else {
         const enqRes = await fetchClientEnquiries(token);
         setEnquiries(enqRes.enquiries);
         setSubscribers([]);
+        setUserCount(0);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load portal data.');
@@ -149,6 +165,35 @@ export function AdminDashboardPage({
       setEnquiries((prev) => prev.map((e) => (e.id === id ? enquiry : e)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update status.');
+    }
+  };
+
+  const handleAdminUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUnlockError(null);
+    if (!unlockEmail.trim() || !unlockPassword) {
+      setUnlockError('Please enter your Admin Email and Admin Password.');
+      return;
+    }
+    setUnlocking(true);
+    try {
+      const res = await loginAdmin(unlockEmail.trim(), unlockPassword);
+      if (res.role !== 'admin') {
+        setUnlockError(
+          'This password belongs to a Client account. Enter your Admin Password (ADMIN_PASSCODE) to open the Admin Console & Website CMS.'
+        );
+        return;
+      }
+      setUnlockPassword('');
+      setShowAdminUnlock(false);
+      if (onAuthSuccess) {
+        onAuthSuccess(res.token, res.email, res.role);
+        onNavigate('/admin');
+      }
+    } catch (err) {
+      setUnlockError(err instanceof Error ? err.message : 'Invalid admin credentials.');
+    } finally {
+      setUnlocking(false);
     }
   };
 
@@ -245,6 +290,89 @@ export function AdminDashboardPage({
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Website Content &amp; Logo (CMS)</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('users')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-[4px] border ${
+              activeTab === 'users'
+                ? 'bg-[#681420] text-white border-[#681420]'
+                : 'bg-white text-[#271316] border-[#271316]/15 hover:border-[#681420]/50'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>User Access ({userCount})</span>
+          </button>
+        </div>
+      )}
+
+      {!isAdmin && (
+        <div className="mt-6 bg-white border border-[#681420]/25 p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="w-5 h-5 text-[#681420] shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-sm font-semibold text-[#271316]">
+                  Viewing Client Portal — Website CMS &amp; All Enquiries Require Admin Sign-in
+                </h2>
+                <p className="text-xs text-[#66585A] mt-0.5">
+                  You are signed in with a Client account. Looking for Website Content CMS, Logo
+                  Upload, or all customer enquiries? Sign in with your Admin Email and Admin
+                  Password (ADMIN_PASSCODE).
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAdminUnlock((prev) => !prev)}
+              className="px-4 py-2 rounded-full bg-[#681420] hover:bg-[#7A1A27] text-white text-xs font-medium shrink-0"
+            >
+              {showAdminUnlock ? 'Close' : 'Switch to Admin'}
+            </button>
+          </div>
+
+          {showAdminUnlock && (
+            <form
+              onSubmit={handleAdminUnlock}
+              className="pt-4 border-t border-[#271316]/10 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+            >
+              <div>
+                <label htmlFor="admin-unlock-email" className="block text-xs font-medium mb-1">
+                  Admin Email
+                </label>
+                <input
+                  id="admin-unlock-email"
+                  type="email"
+                  value={unlockEmail}
+                  onChange={(e) => setUnlockEmail(e.target.value)}
+                  placeholder="admin@laaldeenandsons.com"
+                  className="w-full px-3 py-2 text-xs bg-[#FCFBF9] border border-[#271316]/15"
+                />
+              </div>
+              <div>
+                <label htmlFor="admin-unlock-pass" className="block text-xs font-medium mb-1">
+                  Admin Password (ADMIN_PASSCODE)
+                </label>
+                <input
+                  id="admin-unlock-pass"
+                  type="password"
+                  value={unlockPassword}
+                  onChange={(e) => setUnlockPassword(e.target.value)}
+                  placeholder="Enter server ADMIN_PASSCODE"
+                  className="w-full px-3 py-2 text-xs bg-[#FCFBF9] border border-[#271316]/15"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={unlocking}
+                className="py-2.5 px-4 rounded-full bg-[#681420] hover:bg-[#7A1A27] disabled:opacity-60 text-white text-xs font-medium"
+              >
+                {unlocking ? 'Verifying...' : 'Unlock Admin Console'}
+              </button>
+              {unlockError && (
+                <p className="sm:col-span-3 text-xs text-[#9E1B2B]">{unlockError}</p>
+              )}
+            </form>
+          )}
         </div>
       )}
 
@@ -257,6 +385,14 @@ export function AdminDashboardPage({
       {isAdmin && activeTab === 'cms' ? (
         <div className="mt-6">
           <CmsManager token={token} onNavigate={onNavigate} />
+        </div>
+      ) : isAdmin && activeTab === 'users' ? (
+        <div className="mt-6">
+          <UserAccessManager
+            token={token}
+            currentAdminEmail={adminEmail}
+            onUserCountChange={setUserCount}
+          />
         </div>
       ) : loading ? (
         <div className="mt-8 bg-white border border-[#271316]/12 p-10 text-center text-sm text-[#66585A]">

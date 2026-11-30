@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Phone,
   MessageCircle,
@@ -20,13 +20,20 @@ interface SiteHeaderProps {
 
 function LaaldeenCrest({ logoUrl, brandName }: { logoUrl?: string; brandName: string }) {
   const safeLogo = resolveMediaUrl(logoUrl);
-  if (safeLogo) {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [safeLogo]);
+
+  if (safeLogo && !imgError) {
     return (
-      <div className="w-10 h-10 border border-white/25 bg-white/95 flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden p-0.5">
+      <div className="h-9 sm:h-10 min-w-[36px] max-w-[140px] border border-white/25 bg-white/95 flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden px-1 py-0.5">
         <img
           src={safeLogo}
           alt={`${brandName} logo`}
-          className="w-full h-full object-contain"
+          onError={() => setImgError(true)}
+          className="h-full w-auto max-w-full object-contain"
         />
       </div>
     );
@@ -84,6 +91,12 @@ export function SiteHeader({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { content } = useSiteContent();
   const { company, tilesHome } = content;
+  const subLogo = resolveMediaUrl(company.logoUrl);
+  const [subLogoError, setSubLogoError] = useState(false);
+
+  useEffect(() => {
+    setSubLogoError(false);
+  }, [subLogo]);
 
   const phonePrimaryTel = buildPhoneTel(company.phonePrimary);
   const whatsappLaaldeen = buildWhatsAppUrl(
@@ -223,14 +236,26 @@ export function SiteHeader({
             <a
               href="/"
               onClick={(e) => handleLinkClick(e, '/')}
-              className="flex flex-col leading-tight min-w-0 shrink"
+              className="flex items-center gap-2.5 min-w-0 shrink"
             >
-              <span className="font-serif text-lg sm:text-[22px] tracking-[0.06em] text-white font-normal whitespace-nowrap">
-                {company.subBrandName}
-              </span>
-              <span className="hidden sm:block text-[9px] uppercase tracking-[0.12em] text-white/75 whitespace-nowrap">
-                {company.subBrandSubtitle}
-              </span>
+              {subLogo && !subLogoError && (
+                <div className="h-8 sm:h-9 min-w-[32px] max-w-[110px] border border-white/25 bg-white/95 flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden px-1 py-0.5">
+                  <img
+                    src={subLogo}
+                    alt={`${company.subBrandName} logo`}
+                    onError={() => setSubLogoError(true)}
+                    className="h-full w-auto max-w-full object-contain"
+                  />
+                </div>
+              )}
+              <div className="flex flex-col leading-tight min-w-0">
+                <span className="font-serif text-lg sm:text-[22px] tracking-[0.06em] text-white font-normal whitespace-nowrap">
+                  {company.subBrandName}
+                </span>
+                <span className="hidden sm:block text-[9px] uppercase tracking-[0.12em] text-white/75 whitespace-nowrap">
+                  {company.subBrandSubtitle}
+                </span>
+              </div>
             </a>
 
             <nav

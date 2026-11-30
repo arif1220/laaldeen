@@ -277,3 +277,60 @@ export async function uploadAdminMedia(
     token
   );
 }
+
+export interface AdminUserRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  createdAt: string;
+  isEnvAdmin?: boolean;
+}
+
+export async function fetchAdminUsers(token: string): Promise<{
+  users: AdminUserRecord[];
+  configuredByEnv: boolean;
+  envAdminEmail: string | null;
+}> {
+  return requestJson('/api/admin/users', { method: 'GET' }, token);
+}
+
+export async function createAdminUser(
+  token: string,
+  payload: { fullName: string; email: string; password: string; role: UserRole }
+): Promise<{ user: AdminUserRecord; recoveryCode?: string }> {
+  return requestJson(
+    '/api/admin/users',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export async function updateAdminUserRole(
+  token: string,
+  id: string,
+  role: UserRole
+): Promise<{ user: AdminUserRecord }> {
+  return requestJson(
+    `/api/admin/users/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    },
+    token
+  );
+}
+
+export async function deleteAdminUser(
+  token: string,
+  id: string
+): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/admin/users/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+    token
+  );
+}

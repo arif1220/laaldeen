@@ -605,6 +605,7 @@ export function SignInPage({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [needsSetup, setNeedsSetup] = useState(false);
+  const [configuredByEnv, setConfiguredByEnv] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
@@ -623,11 +624,12 @@ export function SignInPage({
       .then((res) => {
         if (!active) return;
         setNeedsSetup(res.needsSetup);
+        setConfiguredByEnv(res.configuredByEnv);
         if (res.needsSetup) {
           setMode('signup');
         }
         if (res.authenticated) {
-          onNavigate('/admin');
+          onNavigate(res.role === 'admin' ? '/admin' : '/portal');
         }
       })
       .catch((err) => {
@@ -731,7 +733,7 @@ export function SignInPage({
           });
         } else {
           onAuthSuccess(res.token, res.email, res.role);
-          onNavigate('/admin');
+          onNavigate(res.role === 'admin' ? '/admin' : '/portal');
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to create account.');
@@ -749,7 +751,7 @@ export function SignInPage({
     try {
       const res = await loginAdmin(email.trim(), password);
       onAuthSuccess(res.token, res.email, res.role);
-      onNavigate('/admin');
+      onNavigate(res.role === 'admin' ? '/admin' : '/portal');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
@@ -781,7 +783,7 @@ export function SignInPage({
             type="button"
             onClick={() => {
               onAuthSuccess(issuedRecovery.token, issuedRecovery.email, issuedRecovery.role);
-              onNavigate('/admin');
+              onNavigate(issuedRecovery.role === 'admin' ? '/admin' : '/portal');
             }}
             className="w-full py-3 rounded-full bg-[#681420] hover:bg-[#7A1A27] text-white text-xs font-medium"
           >
@@ -848,6 +850,15 @@ export function SignInPage({
           <p className="mt-3 text-xs text-[#66585A] leading-relaxed">
             First-run setup: create your owner admin credentials to manage site survey enquiries,
             newsletter subscribers, and website content.
+          </p>
+        )}
+
+        {mode === 'signup' && !needsSetup && !loadingStatus && (
+          <p className="mt-3 text-xs text-[#66585A] bg-[#FCFBF9] border border-[#271316]/10 p-3 leading-relaxed">
+            Create Account registers a <strong>Client Portal</strong> account for tracking your own
+            surveys. For full <strong>Admin &amp; Website CMS</strong> access, use{' '}
+            <strong>Sign in</strong> with your Admin Email &amp; Admin Password
+            {configuredByEnv ? ' (ADMIN_PASSCODE)' : ''}.
           </p>
         )}
 

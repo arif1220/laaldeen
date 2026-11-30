@@ -153,6 +153,40 @@ export function CmsManager({ token, onNavigate }: CmsManagerProps) {
     }
   };
 
+  const handleLogoCommit = async (nextLogoUrl: string) => {
+    setSaving(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    const nextDraft: SiteContent = {
+      ...draft,
+      company: {
+        ...draft.company,
+        logoUrl: nextLogoUrl,
+      },
+    };
+    setDraft(nextDraft);
+    try {
+      const saved = await saveAdminSiteContent(token, nextDraft);
+      setContentImmediate(saved);
+      setDraft(structuredClone(saved));
+      setDirty(false);
+      setStatusMsg(
+        nextLogoUrl
+          ? 'Website logo uploaded and published live across Header and Footer.'
+          : 'Website logo removed and default crest restored.'
+      );
+    } catch (err) {
+      setDirty(true);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Logo uploaded, but failed to auto-publish. Click Save & Publish Changes.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleReset = async () => {
     setResetting(true);
     setErrorMsg(null);
@@ -287,10 +321,11 @@ export function CmsManager({ token, onNavigate }: CmsManagerProps) {
               value={draft.company.logoUrl}
               token={token}
               previewAspect="square"
-              helperText="Upload PNG/JPG/WebP logo. Leave blank to keep the default crest icon."
+              helperText="Upload PNG/JPG/WebP logo — it publishes live immediately across Header & Footer."
               onChange={(url) =>
                 mutateDraft((p) => ({ ...p, company: { ...p.company, logoUrl: url } }))
               }
+              onCommitted={(url) => handleLogoCommit(url)}
             />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <InputField

@@ -651,19 +651,28 @@ if ($method === 'POST' && $route === '/auth/register') {
     $recoveryCode = generateRecoveryCode();
     $recoveryHash = hashCodeSha256($recoveryCode);
     $envAdminExists = trim((string)($config['admin_passcode'] ?? '')) !== '';
+    $cfgEmail = strtolower(trim((string)($config['admin_email'] ?? '')));
 
-    $regResult = mutateJsonDb($uploadDir, static function (array &$state) use ($fullName, $email, $hash, $recoveryHash, $envAdminExists): array {
+    $regResult = mutateJsonDb($uploadDir, static function (array &$state) use ($fullName, $email, $hash, $recoveryHash, $envAdminExists, $cfgEmail): array {
         $users = is_array($state['users'] ?? null) ? $state['users'] : [];
+        $hasAdmin = $envAdminExists || $state['admin'] !== null;
+        foreach ($users as $u) {
+            if (($u['role'] ?? '') === 'admin') {
+                $hasAdmin = true;
+            }
+        }
+        if ($hasAdmin && $cfgEmail !== '' && hash_equals($cfgEmail, $email)) {
+            return [
+                'ok' => false,
+                'error' => 'This email is reserved for the Portal Admin. Please switch to Sign in and enter your Admin Password.',
+            ];
+        }
         if (($state['admin']['email'] ?? '') === $email) {
             return ['ok' => false, 'error' => 'An account with this email already exists. Please sign in.'];
         }
-        $hasAdmin = $envAdminExists || $state['admin'] !== null;
         foreach ($users as $u) {
             if (strtolower((string)($u['email'] ?? '')) === $email) {
                 return ['ok' => false, 'error' => 'An account with this email already exists. Please sign in.'];
-            }
-            if (($u['role'] ?? '') === 'admin') {
-                $hasAdmin = true;
             }
         }
         $role = $hasAdmin ? 'client' : 'admin';
@@ -722,11 +731,20 @@ if ($method === 'POST' && $route === '/auth/login') {
 
     if ($envPass !== '') {
         $cfgEmail = strtolower(trim((string)($config['admin_email'] ?? '')));
-        $canUseEnvAdmin = $cfgEmail !== ''
-            ? hash_equals($cfgEmail, $email)
-            : (($matchedUser['role'] ?? '') !== 'client');
-        if ($canUseEnvAdmin && hash_equals($envPass, $password)) {
-            $resolvedEmail = $cfgEmail !== '' ? $cfgEmail : ($email !== '' ? $email : 'admin@laaldeenandsons.com');
+        if ($cfgEmail !== '') {
+            if (hash_equals($cfgEmail, $email)) {
+                if (hash_equals($envPass, $password)) {
+                    respond(200, [
+                        'token' => createToken($cfgEmail, $sessionSecret, 43200, 'admin', 'Portal Owner'),
+                        'email' => $cfgEmail,
+                        'role' => 'admin',
+                        'fullName' => 'Portal Owner',
+                    ]);
+                }
+                respond(401, ['error' => 'Invalid email or password.']);
+            }
+        } elseif (hash_equals($envPass, $password)) {
+            $resolvedEmail = $email !== '' ? $email : 'admin@laaldeenandsons.com';
             respond(200, [
                 'token' => createToken($resolvedEmail, $sessionSecret, 43200, 'admin', 'Portal Owner'),
                 'email' => $resolvedEmail,
@@ -1168,6 +1186,260 @@ if ($method === 'POST' && $route === '/admin/media') {
         'mimeType' => $detected,
         'sizeBytes' => strlen($bytes),
     ]);
+}
+
+// Admin: GET /api/admin/users
+if ($method === 'GET' && $route === '/admin/users') {
+    requireAdmin($sessionSecret);
+    $envPass = trim((string)($config['admin_passcode'] ?? ''));
+    $configuredByEnv = $envPass !== '';
+    $envEmail = $configuredByEnv ? strtolower(trim((string)($config['admin_email'] ?? ''))) : '';
+    $state = readJsonDb($uploadDir);
+    $rawUsers = is_array($state['users'] ?? null) ? $state['users'] : [];
+    $list = [];
+    $seen = [];
+
+    if ($envEmail !== '') {
+        $seen[$envEmail] = true;
+        $matched = null;
+        foreach ($rawUsers as $u) {
+            if (strtolower((string)($u['email'] ?? '')) === $envEmail) {
+                $matched = $u;
+                break;
+            }
+        }
+        $list[] = [
+            'id' => (string)($matched['id'] ?? 'ENV-ADMIN'),
+            'fullName' => (string)($matched['fullName'] ?? 'Portal Owner'),
+            'email' => $envEmail,
+            'role' => 'admin',
+            'createdAt' => (string)($matched['createdAt'] ?? gmdate('c', 0)),
+            'isEnvAdmin' => true,
+        ];
+    }
+
+    foreach ($rawUsers as $u) {
+        $lower = strtolower((string)($u['email'] ?? ''));
+        if ($lower === '' || isset($seen[$lower])) {
+            continue;
+        }
+        $seen[$lower] = true;
+        $list[] = [
+            'id' => (string)($u['id'] ?? ''),
+            'fullName' => (string)($u['fullName'] ?? ''),
+            'email' => (string)($u['email'] ?? ''),
+            'role' => (($u['role'] ?? 'client') === 'admin') ? 'admin' : 'client',
+            'createdAt' => (string)($u['createdAt'] ?? gmdate('c')),
+        ];
+    }
+
+    if (is_array($state['admin'] ?? null)) {
+        $adminEmail = strtolower((string)($state['admin']['email'] ?? ''));
+        if ($adminEmail !== '' && !isset($seen[$adminEmail])) {
+            $list[] = [
+                'id' => 'LEGACY-ADMIN',
+                'fullName' => 'Portal Owner',
+                'email' => (string)$state['admin']['email'],
+                'role' => 'admin',
+                'createdAt' => (string)($state['admin']['claimedAt'] ?? gmdate('c')),
+            ];
+        }
+    }
+
+    respond(200, [
+        'users' => $list,
+        'configuredByEnv' => $configuredByEnv,
+        'envAdminEmail' => $envEmail !== '' ? $envEmail : null,
+    ]);
+}
+
+// Admin: POST /api/admin/users
+if ($method === 'POST' && $route === '/admin/users') {
+    requireAdmin($sessionSecret);
+    $body = readJsonBody();
+    $fullName = trim((string)($body['fullName'] ?? ''));
+    $email = strtolower(trim((string)($body['email'] ?? '')));
+    $password = (string)($body['password'] ?? '');
+    $role = (($body['role'] ?? 'client') === 'admin') ? 'admin' : 'client';
+
+    if (strlen($fullName) < 2) {
+        respond(400, ['error' => "Please enter the user's full name (at least 2 characters)."]);
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        respond(400, ['error' => 'Please enter a valid email address.']);
+    }
+    if (strlen($password) < 8) {
+        respond(400, ['error' => 'Password must be at least 8 characters.']);
+    }
+
+    $envPass = trim((string)($config['admin_passcode'] ?? ''));
+    $envEmail = $envPass !== '' ? strtolower(trim((string)($config['admin_email'] ?? ''))) : '';
+    $hash = password_hash($password, PASSWORD_DEFAULT);
+    $recoveryCode = generateRecoveryCode();
+    $recoveryHash = hashCodeSha256($recoveryCode);
+
+    $res = mutateJsonDb($uploadDir, static function (array &$state) use ($fullName, $email, $role, $hash, $recoveryHash, $envEmail): array {
+        if ($envEmail !== '' && hash_equals($envEmail, $email)) {
+            return ['ok' => false, 'error' => 'This email is already configured as the server environment Admin.'];
+        }
+        $users = is_array($state['users'] ?? null) ? $state['users'] : [];
+        foreach ($users as $u) {
+            if (strtolower((string)($u['email'] ?? '')) === $email) {
+                return ['ok' => false, 'error' => 'A user with this email already exists.'];
+            }
+        }
+        if (is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) === $email) {
+            return ['ok' => false, 'error' => 'A user with this email already exists.'];
+        }
+        $now = gmdate('c');
+        $record = [
+            'id' => 'USR-' . bin2hex(random_bytes(6)),
+            'fullName' => substr($fullName, 0, 120),
+            'email' => substr($email, 0, 160),
+            'role' => $role,
+            'passwordHash' => $hash,
+            'recoveryCodeHash' => $recoveryHash,
+            'createdAt' => $now,
+        ];
+        array_unshift($users, $record);
+        $state['users'] = $users;
+        return [
+            'ok' => true,
+            'user' => [
+                'id' => $record['id'],
+                'fullName' => $record['fullName'],
+                'email' => $record['email'],
+                'role' => $record['role'],
+                'createdAt' => $record['createdAt'],
+            ],
+        ];
+    });
+
+    if (!$res['ok']) {
+        respond(400, ['error' => $res['error']]);
+    }
+    respond(201, ['user' => $res['user'], 'recoveryCode' => $recoveryCode]);
+}
+
+// Admin: PATCH / DELETE /api/admin/users/:id
+if (preg_match('#^/admin/users/([A-Za-z0-9-]+)$#', $route, $matches)) {
+    $actingEmail = strtolower(trim(requireAdmin($sessionSecret)));
+    $id = $matches[1];
+    $envPass = trim((string)($config['admin_passcode'] ?? ''));
+    $envConfigured = $envPass !== '';
+    $envEmail = $envConfigured ? strtolower(trim((string)($config['admin_email'] ?? ''))) : '';
+
+    if ($method === 'PATCH') {
+        $body = readJsonBody();
+        $role = (string)($body['role'] ?? '');
+        if (!in_array($role, ['admin', 'client'], true)) {
+            respond(400, ['error' => 'Role must be admin or client.']);
+        }
+        $res = mutateJsonDb($uploadDir, static function (array &$state) use ($id, $role, $actingEmail, $envConfigured, $envEmail): array {
+            $users = is_array($state['users'] ?? null) ? $state['users'] : [];
+            $foundIdx = -1;
+            foreach ($users as $idx => $u) {
+                if ((string)($u['id'] ?? '') === $id) {
+                    $foundIdx = $idx;
+                    break;
+                }
+            }
+            if ($foundIdx === -1) {
+                return ['ok' => false, 'error' => 'User account not found.'];
+            }
+            $target = $users[$foundIdx];
+            $targetLower = strtolower((string)($target['email'] ?? ''));
+            if ($envEmail !== '' && hash_equals($envEmail, $targetLower) && $role !== 'admin') {
+                return ['ok' => false, 'error' => 'The server environment Admin account cannot be demoted.'];
+            }
+            if ($actingEmail !== '' && hash_equals($actingEmail, $targetLower) && $role !== 'admin') {
+                return ['ok' => false, 'error' => 'You cannot remove your own active Admin access.'];
+            }
+            if (($target['role'] ?? '') === 'admin' && $role === 'client' && !$envConfigured) {
+                $otherAdmin = false;
+                foreach ($users as $idx => $u) {
+                    if ($idx !== $foundIdx && ($u['role'] ?? '') === 'admin') {
+                        $otherAdmin = true;
+                        break;
+                    }
+                }
+                if (!$otherAdmin && is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) !== $targetLower) {
+                    $otherAdmin = true;
+                }
+                if (!$otherAdmin) {
+                    return ['ok' => false, 'error' => 'Cannot demote the only Admin account.'];
+                }
+            }
+            $users[$foundIdx]['role'] = $role;
+            $state['users'] = $users;
+            if ($role === 'client' && is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) === $targetLower) {
+                $state['admin'] = null;
+            }
+            return [
+                'ok' => true,
+                'user' => [
+                    'id' => (string)$users[$foundIdx]['id'],
+                    'fullName' => (string)$users[$foundIdx]['fullName'],
+                    'email' => (string)$users[$foundIdx]['email'],
+                    'role' => $role,
+                    'createdAt' => (string)$users[$foundIdx]['createdAt'],
+                ],
+            ];
+        });
+        if (!$res['ok']) {
+            respond(400, ['error' => $res['error']]);
+        }
+        respond(200, ['user' => $res['user']]);
+    }
+
+    if ($method === 'DELETE') {
+        $res = mutateJsonDb($uploadDir, static function (array &$state) use ($id, $actingEmail, $envConfigured, $envEmail): array {
+            $users = is_array($state['users'] ?? null) ? $state['users'] : [];
+            $foundIdx = -1;
+            foreach ($users as $idx => $u) {
+                if ((string)($u['id'] ?? '') === $id) {
+                    $foundIdx = $idx;
+                    break;
+                }
+            }
+            if ($foundIdx === -1) {
+                return ['ok' => false, 'error' => 'User account not found.'];
+            }
+            $target = $users[$foundIdx];
+            $targetLower = strtolower((string)($target['email'] ?? ''));
+            if ($envEmail !== '' && hash_equals($envEmail, $targetLower)) {
+                return ['ok' => false, 'error' => 'The server environment Admin account cannot be deleted here.'];
+            }
+            if ($actingEmail !== '' && hash_equals($actingEmail, $targetLower)) {
+                return ['ok' => false, 'error' => 'You cannot delete your own active Admin account.'];
+            }
+            if (($target['role'] ?? '') === 'admin' && !$envConfigured) {
+                $otherAdmin = false;
+                foreach ($users as $idx => $u) {
+                    if ($idx !== $foundIdx && ($u['role'] ?? '') === 'admin') {
+                        $otherAdmin = true;
+                        break;
+                    }
+                }
+                if (!$otherAdmin && is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) !== $targetLower) {
+                    $otherAdmin = true;
+                }
+                if (!$otherAdmin) {
+                    return ['ok' => false, 'error' => 'Cannot delete the only remaining Admin account.'];
+                }
+            }
+            array_splice($users, $foundIdx, 1);
+            $state['users'] = $users;
+            if (is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) === $targetLower) {
+                $state['admin'] = null;
+            }
+            return ['ok' => true];
+        });
+        if (!$res['ok']) {
+            respond(400, ['error' => $res['error']]);
+        }
+        respond(200, ['ok' => true]);
+    }
 }
 
 respond(404, ['error' => 'API route not found.']);

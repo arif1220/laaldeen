@@ -10,6 +10,7 @@ import {
   verifySessionToken,
   type EnquiryStatus,
   type IncomingImagePayload,
+  type UserRole,
 } from './server/store.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -418,6 +419,66 @@ async function startServer() {
       const msg = err instanceof Error ? err.message : 'Unable to upload media file.';
       res.status(400).json({ error: msg });
     }
+  });
+
+  // Admin: List registered user accounts (never exposing password/recovery hashes)
+  app.get('/api/admin/users', requireAdmin, (_req, res) => {
+    const configuredByEnv = Boolean(process.env.ADMIN_PASSCODE?.trim());
+    const envAdminEmail = configuredByEnv ? process.env.ADMIN_EMAIL?.trim() || null : null;
+    res.json({
+      users: store.listUsers(),
+      configuredByEnv,
+      envAdminEmail,
+    });
+  });
+
+  // Admin: Create or invite a user account with chosen role
+  app.post('/api/admin/users', requireAdmin, async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const fullName = String(body.fullName ?? '');
+    const email = String(body.email ?? '');
+    const password = String(body.password ?? '');
+    const role: UserRole = body.role === 'admin' ? 'admin' : 'client';
+
+    const result = await store.adminCreateUser({ fullName, email, password, role });
+    if (!result.ok || !result.user) {
+      res.status(400).json({ error: result.error ?? 'Unable to create user.' });
+      return;
+    }
+    res.status(201).json({
+      user: result.user,
+      recoveryCode: result.recoveryCode,
+    });
+  });
+
+  // Admin: Update a user's access role ('admin' | 'client')
+  app.patch('/api/admin/users/:id', requireAdmin, async (req, res) => {
+    const id = String(req.params.id ?? '');
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const rawRole = String(body.role ?? '');
+    if (rawRole !== 'admin' && rawRole !== 'client') {
+      res.status(400).json({ error: 'Role must be admin or client.' });
+      return;
+    }
+    const actingEmail = String(res.locals.adminEmail ?? '');
+    const result = await store.updateUserRole(id, rawRole, actingEmail);
+    if (!result.ok || !result.user) {
+      res.status(400).json({ error: result.error ?? 'Unable to update user role.' });
+      return;
+    }
+    res.json({ user: result.user });
+  });
+
+  // Admin: Delete a user account
+  app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
+    const id = String(req.params.id ?? '');
+    const actingEmail = String(res.locals.adminEmail ?? '');
+    const result = await store.deleteUser(id, actingEmail);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error ?? 'Unable to delete user.' });
+      return;
+    }
+    res.json({ ok: true });
   });
 
   // Ensure unknown /api/* requests always return JSON 404 instead of SPA HTML

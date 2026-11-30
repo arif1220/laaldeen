@@ -192,6 +192,7 @@ export default function App() {
           token={adminToken}
           adminEmail={adminEmail}
           role={authRole ?? 'admin'}
+          onAuthSuccess={handleAuthSuccess}
           onSignOut={handleSignOut}
           onNavigate={navigate}
         />

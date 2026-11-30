@@ -198,3 +198,103 @@ test('CMS media upload generates cms-* files and isolates private enquiry upload
   }
 });
 
+test('configured ADMIN_EMAIL cannot register as client and logs in strictly as admin even if stale client exists', async () => {
+  const { store, dir } = createTempStore();
+  const prevEmail = process.env.ADMIN_EMAIL;
+  const prevPass = process.env.ADMIN_PASSCODE;
+  try {
+    // Simulate a user who registered as client BEFORE ADMIN_EMAIL/ADMIN_PASSCODE were set
+    await store.claimInitialAdmin('other@example.com', 'FirstAdmin123!');
+    const preClient = await store.registerUser({
+      fullName: 'Owner Prior',
+      email: 'owner@laaldeenandsons.com',
+      password: 'ClientPassOld123!',
+    });
+    assert.equal(preClient.ok, true);
+    assert.equal(preClient.user?.role, 'client');
+
+    process.env.ADMIN_EMAIL = 'owner@laaldeenandsons.com';
+    process.env.ADMIN_PASSCODE = 'ServerAdminSecret99!';
+
+    // Attempting to register ADMIN_EMAIL again is blocked
+    const dupReg = await store.registerUser({
+      fullName: 'Owner',
+      email: 'owner@laaldeenandsons.com',
+      password: 'AnotherPassword123!',
+    });
+    assert.equal(dupReg.ok, false);
+
+    // Old client password must NOT drop ADMIN_EMAIL into client view
+    assert.equal(store.verifyUserCredentials('owner@laaldeenandsons.com', 'ClientPassOld123!').ok, false);
+
+    // Server ADMIN_PASSCODE logs ADMIN_EMAIL cleanly in as admin
+    const adminLogin = store.verifyUserCredentials('owner@laaldeenandsons.com', 'ServerAdminSecret99!');
+    assert.equal(adminLogin.ok, true);
+    assert.equal(adminLogin.role, 'admin');
+  } finally {
+    if (prevEmail === undefined) delete process.env.ADMIN_EMAIL;
+    else process.env.ADMIN_EMAIL = prevEmail;
+    if (prevPass === undefined) delete process.env.ADMIN_PASSCODE;
+    else process.env.ADMIN_PASSCODE = prevPass;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('admin user access CRUD lists safely without hashes, manages roles, and blocks self/last-admin removal', async () => {
+  const { store, dir } = createTempStore();
+  try {
+    await store.claimInitialAdmin('owner@laaldeenandsons.com', 'OwnerPass123!');
+
+    // Create client user
+    const createdClient = await store.adminCreateUser({
+      fullName: 'Saad Khan',
+      email: 'saad@example.com',
+      password: 'UserPass123!',
+      role: 'client',
+    });
+    assert.equal(createdClient.ok, true);
+    assert.equal(createdClient.user?.role, 'client');
+    assert.ok(createdClient.recoveryCode?.includes('-'));
+
+    // Listed users must NEVER expose password hashes, salts, or recovery hashes
+    const users = store.listUsers();
+    assert.equal(users.length, 2);
+    for (const u of users) {
+      const record = u as unknown as Record<string, unknown>;
+      assert.equal('passwordHash' in record, false);
+      assert.equal('salt' in record, false);
+      assert.equal('recoveryCodeHash' in record, false);
+      assert.equal('resetCodeHash' in record, false);
+    }
+
+    // Owner cannot self-demote or self-delete
+    const ownerUser = users.find((u) => u.email === 'owner@laaldeenandsons.com')!;
+    const selfDemote = await store.updateUserRole(ownerUser.id, 'client', 'owner@laaldeenandsons.com');
+    assert.equal(selfDemote.ok, false);
+    const selfDelete = await store.deleteUser(ownerUser.id, 'owner@laaldeenandsons.com');
+    assert.equal(selfDelete.ok, false);
+
+    // Promote client to admin and verify login reflects admin role
+    const saadUser = users.find((u) => u.email === 'saad@example.com')!;
+    const promoted = await store.updateUserRole(saadUser.id, 'admin', 'owner@laaldeenandsons.com');
+    assert.equal(promoted.ok, true);
+    assert.equal(promoted.user?.role, 'admin');
+    assert.equal(store.verifyUserCredentials('saad@example.com', 'UserPass123!').role, 'admin');
+
+    // Demote back to client and verify login reverts to client
+    const demoted = await store.updateUserRole(saadUser.id, 'client', 'owner@laaldeenandsons.com');
+    assert.equal(demoted.ok, true);
+    assert.equal(demoted.user?.role, 'client');
+    assert.equal(store.verifyUserCredentials('saad@example.com', 'UserPass123!').role, 'client');
+
+    // Delete user
+    const deleted = await store.deleteUser(saadUser.id, 'owner@laaldeenandsons.com');
+    assert.equal(deleted.ok, true);
+    assert.equal(store.listUsers().length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+

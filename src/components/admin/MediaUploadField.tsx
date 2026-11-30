@@ -6,6 +6,7 @@ interface MediaUploadFieldProps {
   label: string;
   value: string;
   onChange: (nextUrl: string) => void;
+  onCommitted?: (nextUrl: string) => void | Promise<void>;
   token: string;
   helperText?: string;
   allowClear?: boolean;
@@ -25,6 +26,7 @@ export function MediaUploadField({
   label,
   value,
   onChange,
+  onCommitted,
   token,
   helperText,
   allowClear = true,
@@ -60,6 +62,9 @@ export function MediaUploadField({
         dataBase64,
       });
       onChange(uploaded.url);
+      if (onCommitted) {
+        await onCommitted(uploaded.url);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
@@ -76,7 +81,12 @@ export function MediaUploadField({
         {allowClear && value && (
           <button
             type="button"
-            onClick={() => onChange('')}
+            onClick={() => {
+              onChange('');
+              if (onCommitted) {
+                void onCommitted('');
+              }
+            }}
             className="inline-flex items-center gap-1 text-[11px] text-[#9E1B2B] hover:underline"
           >
             <X className="w-3 h-3" />

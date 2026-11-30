@@ -19,8 +19,13 @@ export function SiteFooter({
   const [newsletterStatus, setNewsletterStatus] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   const logoSrc = resolveMediaUrl(company.logoUrl);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [logoSrc]);
   const phonePrimaryTel = buildPhoneTel(company.phonePrimary);
   const phoneSecondaryTel = buildPhoneTel(company.phoneSecondary);
   const whatsappTilesCrafts = buildWhatsAppUrl(
@@ -74,12 +79,15 @@ export function SiteFooter({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-10 pb-12 border-b border-white/15">
               <div>
                 <div className="flex items-center gap-3">
-                  {logoSrc && (
-                    <img
-                      src={logoSrc}
-                      alt={`${company.subBrandName} logo`}
-                      className="w-10 h-10 object-contain bg-white/95 rounded-[2px] p-0.5 shrink-0"
-                    />
+                  {logoSrc && !logoError && (
+                    <div className="h-10 min-w-[40px] max-w-[150px] bg-white/95 rounded-[2px] px-1.5 py-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                      <img
+                        src={logoSrc}
+                        alt={`${company.subBrandName} logo`}
+                        onError={() => setLogoError(true)}
+                        className="h-full w-auto max-w-full object-contain"
+                      />
+                    </div>
                   )}
                   <h2 className="font-serif text-2xl tracking-[0.06em] font-normal text-white">
                     {company.subBrandName}
@@ -228,12 +236,15 @@ export function SiteFooter({
                   onClick={(e) => handleLink(e, '/')}
                   className="inline-block"
                 >
-                  {logoSrc && (
-                    <img
-                      src={logoSrc}
-                      alt={`${company.parentName} logo`}
-                      className="w-11 h-11 object-contain bg-white/95 rounded-[2px] p-0.5 mb-3"
-                    />
+                  {logoSrc && !logoError && (
+                    <div className="inline-flex h-11 min-w-[44px] max-w-[160px] bg-white/95 rounded-[2px] px-1.5 py-0.5 mb-3 items-center justify-center overflow-hidden">
+                      <img
+                        src={logoSrc}
+                        alt={`${company.parentName} logo`}
+                        onError={() => setLogoError(true)}
+                        className="h-full w-auto max-w-full object-contain"
+                      />
+                    </div>
                   )}
                   <div className="font-serif text-lg tracking-[0.12em] font-semibold">
                     {company.parentName}

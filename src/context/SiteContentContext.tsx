@@ -11,7 +11,7 @@ import {
   mergeSiteContent,
   type SiteContent,
 } from '../data/siteContentSchema';
-import { fetchSiteContent } from '../utils/apiClient';
+import { fetchSiteContent, resolveMediaUrl } from '../utils/apiClient';
 
 interface SiteContentContextValue {
   content: SiteContent;
@@ -51,6 +51,20 @@ export function SiteContentProvider({ children }: { children: ReactNode }) {
   const setContentImmediate = useCallback((next: SiteContent) => {
     setContent(mergeSiteContent(next));
   }, []);
+
+  useEffect(() => {
+    const resolvedLogo = resolveMediaUrl(content.company.logoUrl);
+    if (!resolvedLogo || (!resolvedLogo.startsWith('/') && !/^https?:\/\//i.test(resolvedLogo))) {
+      return;
+    }
+    let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.href = resolvedLogo;
+  }, [content.company.logoUrl]);
 
   return (
     <SiteContentContext.Provider
