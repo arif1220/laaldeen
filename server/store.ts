@@ -43,7 +43,9 @@ export interface AdminAccountRecord {
   email: string;
   passwordHash: string;
   salt: string;
+  recoveryCodeHash?: string;
   claimedAt: string;
+  updatedAt?: string;
 }
 
 export interface UserAccountRecord {
@@ -122,8 +124,12 @@ export function generateRecoveryCode(): string {
 
 export function maskEmail(email: string): string {
   const clean = email.trim().toLowerCase();
+  if (!clean) return '';
   const atIdx = clean.indexOf('@');
-  if (atIdx <= 0) return '';
+  if (atIdx <= 0) {
+    if (clean.length <= 2) return `${clean[0]}***`;
+    return `${clean.slice(0, 2)}***${clean.slice(-1)}`;
+  }
   const local = clean.slice(0, atIdx);
   const domain = clean.slice(atIdx + 1);
   const visible = local.length >= 3 ? local.slice(0, 2) : local.slice(0, 1);
@@ -305,16 +311,19 @@ export class AppStore {
   }
 
   public async claimInitialAdmin(
-    email: string,
+    identifier: string,
     password: string
-  ): Promise<{ ok: boolean; error?: string; recoveryCode?: string }> {
+  ): Promise<{ ok: boolean; error?: string; recoveryCode?: string; email?: string }> {
     const envPass = process.env.ADMIN_PASSCODE?.trim();
     if (envPass) {
       return { ok: false, error: 'Admin password is already configured via server environment.' };
     }
-    const cleanEmail = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return { ok: false, error: 'Please provide a valid admin email address.' };
+    const cleanId = identifier.trim().toLowerCase().slice(0, 160);
+    if (cleanId.length < 3 || !/^[a-z0-9._@-]+$/.test(cleanId)) {
+      return {
+        ok: false,
+        error: 'Admin username or email must be at least 3 characters (letters, numbers, ., _, -, @ only).',
+      };
     }
     if (password.length < 8) {
       return { ok: false, error: 'Admin password must be at least 8 characters.' };
@@ -324,27 +333,25 @@ export class AppStore {
       if (state.admin !== null || state.users.some((u) => u.role === 'admin')) {
         return { ok: false, error: 'Admin account has already been claimed.' };
       }
+      if (state.users.some((u) => u.email.toLowerCase() === cleanId)) {
+        return {
+          ok: false,
+          error: 'This username or email is already used by a Client account. Please choose a separate Admin username.',
+        };
+      }
       const { hash, salt } = hashPassword(password);
       const recoveryCode = generateRecoveryCode();
+      const recoveryHash = sha256Hex(recoveryCode);
+      const now = new Date().toISOString();
       state.admin = {
-        email: cleanEmail,
+        email: cleanId,
         passwordHash: hash,
         salt,
-        claimedAt: new Date().toISOString(),
+        recoveryCodeHash: recoveryHash,
+        claimedAt: now,
+        updatedAt: now,
       };
-      if (!state.users.some((u) => u.email === cleanEmail)) {
-        state.users.push({
-          id: `USR-${crypto.randomBytes(6).toString('hex')}`,
-          fullName: 'Portal Owner',
-          email: cleanEmail,
-          role: 'admin',
-          passwordHash: hash,
-          salt,
-          recoveryCodeHash: sha256Hex(recoveryCode),
-          createdAt: new Date().toISOString(),
-        });
-      }
-      return { ok: true, recoveryCode };
+      return { ok: true, recoveryCode, email: cleanId };
     });
   }
 
@@ -372,28 +379,25 @@ export class AppStore {
       return { ok: false, error: 'Password must be at least 8 characters.' };
     }
 
-    const envAdminExists = Boolean(process.env.ADMIN_PASSCODE?.trim());
     const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
 
     return this.mutateState((state) => {
-      const hasAdmin =
-        envAdminExists || state.admin !== null || state.users.some((u) => u.role === 'admin');
-      if (hasAdmin && explicitEnvEmail && cleanEmail === explicitEnvEmail) {
+      if (explicitEnvEmail && cleanEmail === explicitEnvEmail) {
         return {
           ok: false,
-          error:
-            'This email is reserved for the Portal Admin. Please switch to Sign in and enter your Admin Password.',
+          error: 'This email is reserved. Please use a different email for a Client account.',
         };
       }
 
       const emailTaken =
-        state.users.some((u) => u.email === cleanEmail) ||
-        (state.admin?.email.toLowerCase() === cleanEmail);
+        state.users.some((u) => u.email.toLowerCase() === cleanEmail) ||
+        state.admin?.email.toLowerCase() === cleanEmail;
       if (emailTaken) {
         return { ok: false, error: 'An account with this email already exists. Please sign in.' };
       }
 
-      const role: UserRole = hasAdmin ? 'client' : 'admin';
+      // Public sign-up ALWAYS creates a strict 'client' account — never Admin
+      const role: UserRole = 'client';
       const { hash, salt } = hashPassword(password);
       const recoveryCode = generateRecoveryCode();
       const now = new Date().toISOString();
@@ -409,21 +413,31 @@ export class AppStore {
         createdAt: now,
       });
 
-      if (role === 'admin') {
-        state.admin = {
-          email: cleanEmail,
-          passwordHash: hash,
-          salt,
-          claimedAt: now,
-        };
-      }
-
       return {
         ok: true,
         user: { email: cleanEmail, role, fullName },
         recoveryCode,
       };
     });
+  }
+
+  public verifyClientCredentials(
+    email: string,
+    password: string
+  ): { ok: boolean; email?: string; role?: UserRole; fullName?: string } {
+    const cleanEmail = email.trim().toLowerCase();
+    const state = this.readState();
+    const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
+    if (explicitEnvEmail && cleanEmail === explicitEnvEmail) {
+      return { ok: false };
+    }
+    const user = state.users.find(
+      (u) => u.email.toLowerCase() === cleanEmail && u.role === 'client'
+    );
+    if (user && verifyPassword(password, user.passwordHash, user.salt)) {
+      return { ok: true, email: user.email, role: 'client', fullName: user.fullName };
+    }
+    return { ok: false };
   }
 
   public verifyUserCredentials(
@@ -447,21 +461,16 @@ export class AppStore {
               fullName: 'Portal Owner',
             };
           }
-          // Do not drop the configured Admin email into a stale client record
           return { ok: false };
         }
       } else if (constantTimeStringEqual(password, envPass)) {
         return {
           ok: true,
-          email: cleanEmail || 'admin@laaldeenandsons.com',
+          email: cleanEmail || 'admin',
           role: 'admin',
           fullName: 'Portal Owner',
         };
       }
-    }
-
-    if (user && verifyPassword(password, user.passwordHash, user.salt)) {
-      return { ok: true, email: user.email, role: user.role, fullName: user.fullName };
     }
 
     if (state.admin && cleanEmail === state.admin.email.toLowerCase()) {
@@ -469,17 +478,227 @@ export class AppStore {
       if (valid) {
         return { ok: true, email: state.admin.email, role: 'admin', fullName: 'Portal Owner' };
       }
+      return { ok: false };
+    }
+
+    if (user && verifyPassword(password, user.passwordHash, user.salt)) {
+      return { ok: true, email: user.email, role: user.role, fullName: user.fullName };
     }
 
     return { ok: false };
   }
 
-  public verifyAdminCredentials(email: string, password: string): { ok: boolean; adminEmail?: string } {
-    const res = this.verifyUserCredentials(email, password);
-    if (res.ok && res.role === 'admin' && res.email) {
-      return { ok: true, adminEmail: res.email };
+  public verifyAdminCredentials(identifier: string, password: string): { ok: boolean; adminEmail?: string } {
+    const cleanId = identifier.trim().toLowerCase();
+    if (!cleanId || !password) return { ok: false };
+
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    if (envPass) {
+      const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
+      if (explicitEnvEmail) {
+        if (cleanId === explicitEnvEmail && constantTimeStringEqual(password, envPass)) {
+          return { ok: true, adminEmail: explicitEnvEmail };
+        }
+        return { ok: false };
+      }
+      if (constantTimeStringEqual(password, envPass)) {
+        return { ok: true, adminEmail: cleanId };
+      }
+      return { ok: false };
+    }
+
+    const state = this.readState();
+    if (state.admin && cleanId === state.admin.email.toLowerCase()) {
+      if (verifyPassword(password, state.admin.passwordHash, state.admin.salt)) {
+        return { ok: true, adminEmail: state.admin.email };
+      }
+      return { ok: false };
+    }
+
+    const adminUser = state.users.find(
+      (u) => u.role === 'admin' && u.email.toLowerCase() === cleanId
+    );
+    if (adminUser && verifyPassword(password, adminUser.passwordHash, adminUser.salt)) {
+      return { ok: true, adminEmail: adminUser.email };
     }
     return { ok: false };
+  }
+
+  public async updateAdminCredentials(input: {
+    actingAdminEmail: string;
+    currentPassword: string;
+    newIdentifier: string;
+    newPassword?: string;
+  }): Promise<{ ok: boolean; error?: string; email?: string }> {
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    if (envPass) {
+      return {
+        ok: false,
+        error:
+          'Server ADMIN_PASSCODE environment variable is active and overrides database Admin credentials. Remove ADMIN_PASSCODE from server environment variables to manage credentials here.',
+      };
+    }
+
+    const cleanNewId = input.newIdentifier.trim().toLowerCase().slice(0, 160);
+    if (cleanNewId.length < 3 || !/^[a-z0-9._@-]+$/.test(cleanNewId)) {
+      return {
+        ok: false,
+        error: 'Admin username or email must be at least 3 characters (letters, numbers, ., _, -, @ only).',
+      };
+    }
+
+    const newPassword = input.newPassword ?? '';
+    if (newPassword.length > 0 && newPassword.length < 8) {
+      return { ok: false, error: 'New Admin password must be at least 8 characters.' };
+    }
+    if (!input.currentPassword) {
+      return { ok: false, error: 'Please enter your current Admin password.' };
+    }
+
+    const actingLower = input.actingAdminEmail.trim().toLowerCase();
+
+    return this.mutateState((state) => {
+      // Verify current password against primary state.admin or matching admin user
+      let verified = false;
+      let existingHash = '';
+      let existingSalt = '';
+      let existingClaimedAt = new Date().toISOString();
+      let existingRecoveryHash: string | undefined;
+
+      if (state.admin && state.admin.email.toLowerCase() === actingLower) {
+        verified = verifyPassword(input.currentPassword, state.admin.passwordHash, state.admin.salt);
+        existingHash = state.admin.passwordHash;
+        existingSalt = state.admin.salt;
+        existingClaimedAt = state.admin.claimedAt;
+        existingRecoveryHash = state.admin.recoveryCodeHash;
+      } else {
+        const actingUser = state.users.find(
+          (u) => u.role === 'admin' && u.email.toLowerCase() === actingLower
+        );
+        if (actingUser) {
+          verified = verifyPassword(input.currentPassword, actingUser.passwordHash, actingUser.salt);
+          existingHash = actingUser.passwordHash;
+          existingSalt = actingUser.salt;
+          existingClaimedAt = actingUser.createdAt;
+          existingRecoveryHash = actingUser.recoveryCodeHash;
+        } else if (state.admin) {
+          verified = verifyPassword(input.currentPassword, state.admin.passwordHash, state.admin.salt);
+          existingHash = state.admin.passwordHash;
+          existingSalt = state.admin.salt;
+          existingClaimedAt = state.admin.claimedAt;
+          existingRecoveryHash = state.admin.recoveryCodeHash;
+        }
+      }
+
+      if (!verified) {
+        return { ok: false, error: 'Current Admin password is incorrect.' };
+      }
+
+      // Do not overwrite an unrelated user's account
+      const conflictingUser = state.users.find(
+        (u) => u.email.toLowerCase() === cleanNewId && u.email.toLowerCase() !== actingLower
+      );
+      if (conflictingUser) {
+        return {
+          ok: false,
+          error: 'Another account already uses this username or email. Choose a unique Admin ID.',
+        };
+      }
+
+      const credentials =
+        newPassword.length > 0
+          ? hashPassword(newPassword)
+          : { hash: existingHash, salt: existingSalt };
+
+      const now = new Date().toISOString();
+
+      if (!state.admin || state.admin.email.toLowerCase() === actingLower) {
+        state.admin = {
+          email: cleanNewId,
+          passwordHash: credentials.hash,
+          salt: credentials.salt,
+          recoveryCodeHash: existingRecoveryHash,
+          claimedAt: existingClaimedAt,
+          updatedAt: now,
+        };
+      }
+
+      const linkedAdminUser = state.users.find(
+        (u) => u.role === 'admin' && u.email.toLowerCase() === actingLower
+      );
+      if (linkedAdminUser) {
+        linkedAdminUser.email = cleanNewId;
+        linkedAdminUser.passwordHash = credentials.hash;
+        linkedAdminUser.salt = credentials.salt;
+      }
+
+      return { ok: true, email: cleanNewId };
+    });
+  }
+
+  public async resetAdminPasswordWithCode(input: {
+    identifier: string;
+    code: string;
+    newPassword: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    if (envPass) {
+      return {
+        ok: false,
+        error: 'Server ADMIN_PASSCODE environment variable is active. Update ADMIN_PASSCODE in server environment variables.',
+      };
+    }
+    const cleanId = input.identifier.trim().toLowerCase();
+    const cleanCode = input.code.trim().toUpperCase();
+    if (!cleanId || !cleanCode) {
+      return { ok: false, error: 'Please enter your Admin username/email and Recovery Code.' };
+    }
+    if (input.newPassword.length < 8) {
+      return { ok: false, error: 'New password must be at least 8 characters.' };
+    }
+    const providedHash = sha256Hex(cleanCode);
+
+    return this.mutateState((state) => {
+      if (
+        state.admin &&
+        state.admin.email.toLowerCase() === cleanId &&
+        state.admin.recoveryCodeHash &&
+        constantTimeStringEqual(providedHash, state.admin.recoveryCodeHash)
+      ) {
+        const { hash, salt } = hashPassword(input.newPassword);
+        state.admin.passwordHash = hash;
+        state.admin.salt = salt;
+        state.admin.updatedAt = new Date().toISOString();
+        const linked = state.users.find(
+          (u) => u.role === 'admin' && u.email.toLowerCase() === cleanId
+        );
+        if (linked) {
+          linked.passwordHash = hash;
+          linked.salt = salt;
+        }
+        return { ok: true };
+      }
+
+      const adminUser = state.users.find(
+        (u) => u.role === 'admin' && u.email.toLowerCase() === cleanId
+      );
+      if (
+        adminUser &&
+        constantTimeStringEqual(providedHash, adminUser.recoveryCodeHash)
+      ) {
+        const { hash, salt } = hashPassword(input.newPassword);
+        adminUser.passwordHash = hash;
+        adminUser.salt = salt;
+        if (state.admin && state.admin.email.toLowerCase() === cleanId) {
+          state.admin.passwordHash = hash;
+          state.admin.salt = salt;
+          state.admin.updatedAt = new Date().toISOString();
+        }
+        return { ok: true };
+      }
+
+      return { ok: false, error: 'Invalid Admin username/email or Recovery Code.' };
+    });
   }
 
   public async createPasswordResetCode(email: string): Promise<{ created: boolean; code?: string; email?: string }> {
@@ -487,7 +706,9 @@ export class AppStore {
     if (!cleanEmail) return { created: false };
 
     return this.mutateState((state) => {
-      const user = state.users.find((u) => u.email.toLowerCase() === cleanEmail);
+      const user = state.users.find(
+        (u) => u.email.toLowerCase() === cleanEmail && u.role === 'client'
+      );
       if (!user) {
         return { created: false };
       }
@@ -520,7 +741,9 @@ export class AppStore {
     const providedHash = sha256Hex(cleanCode);
 
     return this.mutateState((state) => {
-      const user = state.users.find((u) => u.email.toLowerCase() === cleanEmail);
+      const user = state.users.find(
+        (u) => u.email.toLowerCase() === cleanEmail && u.role === 'client'
+      );
       if (!user) {
         return { ok: false, error: 'Invalid email or recovery/reset code.' };
       }
@@ -542,11 +765,6 @@ export class AppStore {
       user.salt = salt;
       user.resetCodeHash = null;
       user.resetCodeExpiresAt = null;
-
-      if (user.role === 'admin' && state.admin && state.admin.email.toLowerCase() === cleanEmail) {
-        state.admin.passwordHash = hash;
-        state.admin.salt = salt;
-      }
 
       return { ok: true };
     });
@@ -679,6 +897,30 @@ export class AppStore {
     const actingLower = actingAdminEmail?.trim().toLowerCase() || '';
 
     return this.mutateState((state) => {
+      if (id === 'ENV-ADMIN') {
+        return {
+          ok: false,
+          error: 'The server environment Admin account cannot be demoted.',
+        };
+      }
+      if (id === 'LEGACY-ADMIN' && state.admin) {
+        if (role !== 'admin') {
+          if (actingLower && state.admin.email.toLowerCase() === actingLower) {
+            return { ok: false, error: 'You cannot remove your own active Admin access.' };
+          }
+          return { ok: false, error: 'Cannot demote the primary Admin account.' };
+        }
+        return {
+          ok: true,
+          user: {
+            id: 'LEGACY-ADMIN',
+            fullName: 'Portal Owner',
+            email: state.admin.email,
+            role: 'admin',
+            createdAt: state.admin.claimedAt,
+          },
+        };
+      }
       const target = state.users.find((u) => u.id === id);
       if (!target) {
         return { ok: false, error: 'User account not found.' };
@@ -743,6 +985,18 @@ export class AppStore {
     const actingLower = actingAdminEmail?.trim().toLowerCase() || '';
 
     return this.mutateState((state) => {
+      if (id === 'ENV-ADMIN') {
+        return {
+          ok: false,
+          error: 'The server environment Admin account cannot be deleted here.',
+        };
+      }
+      if (id === 'LEGACY-ADMIN' && state.admin) {
+        if (actingLower && state.admin.email.toLowerCase() === actingLower) {
+          return { ok: false, error: 'You cannot delete your own active Admin account.' };
+        }
+        return { ok: false, error: 'Cannot delete the primary Admin account.' };
+      }
       const idx = state.users.findIndex((u) => u.id === id);
       if (idx === -1) {
         return { ok: false, error: 'User account not found.' };

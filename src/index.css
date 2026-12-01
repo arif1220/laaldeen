@@ -11,6 +11,8 @@
   --color-ink: #271316;
   --color-ink-muted: #66585A;
   --color-mist: #E7E8ED;
+  --color-brass: #C8A878;
+  --color-brass-dark: #8B6B43;
 }
 
 @layer base {
@@ -43,8 +45,116 @@
   font-variant-numeric: tabular-nums;
 }
 
+.perspective-1200 {
+  perspective: 1200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+@keyframes float3dSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotateX(1.2deg) rotateY(-1.8deg);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotateX(-1.2deg) rotateY(1.8deg);
+  }
+}
+
+@keyframes float3dOffset {
+  0%, 100% {
+    transform: translate3d(0, 0, 28px);
+  }
+  50% {
+    transform: translate3d(0, -6px, 38px);
+  }
+}
+
+@keyframes heroZoomSlow {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.06) translate3d(-0.6%, -0.4%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes modal3dIn {
+  from {
+    opacity: 0;
+    transform: perspective(1000px) translate3d(0, 18px, -20px) rotateX(4deg) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1000px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  }
+}
+
+.animate-float-3d {
+  animation: float3dSlow 8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-float-3d-offset {
+  animation: float3dOffset 6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-hero-depth {
+  animation: heroZoomSlow 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-modal-3d {
+  animation: modal3dIn 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.card-3d-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.card-3d-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.22) 45%,
+    rgba(255, 255, 255, 0.35) 50%,
+    rgba(255, 255, 255, 0.08) 55%,
+    transparent 100%
+  );
+  transform: translate3d(-160%, 0, 0) skewX(-18deg);
+  transition: transform 750ms cubic-bezier(0.16, 1, 0.3, 1), opacity 300ms ease;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.card-3d-sheen:hover::after {
+  transform: translate3d(260%, 0, 0) skewX(-18deg);
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  .animate-float-3d,
+  .animate-float-3d-offset,
+  .animate-hero-depth,
+  .animate-modal-3d {
+    animation: none !important;
+    transform: none !important;
+  }
+  .card-3d-sheen::after {
+    display: none !important;
   }
 }

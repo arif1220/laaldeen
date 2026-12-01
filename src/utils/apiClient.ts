@@ -111,26 +111,12 @@ export async function subscribeNewsletter(
 export type UserRole = 'admin' | 'client';
 
 export async function fetchAuthStatus(token: string | null): Promise<{
-  needsSetup: boolean;
-  configuredByEnv: boolean;
-  hasEnvEmail?: boolean;
-  adminEmailHint?: string | null;
   authenticated: boolean;
   email: string | null;
   role: UserRole | null;
   fullName: string | null;
 }> {
   return requestJson('/api/auth/status', { method: 'GET' }, token);
-}
-
-export async function setupInitialAdmin(
-  email: string,
-  password: string
-): Promise<{ token: string; email: string; role: UserRole; fullName?: string; recoveryCode?: string }> {
-  return requestJson('/api/auth/setup', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
 }
 
 export async function registerAccount(
@@ -144,7 +130,7 @@ export async function registerAccount(
   });
 }
 
-export async function loginAdmin(
+export async function loginClient(
   email: string,
   password: string
 ): Promise<{ token: string; email: string; role: UserRole; fullName?: string | null }> {
@@ -152,6 +138,62 @@ export async function loginAdmin(
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
+}
+
+export async function fetchAdminAuthStatus(token: string | null): Promise<{
+  needsSetup: boolean;
+  configuredByEnv: boolean;
+  hasEnvEmail?: boolean;
+  authenticated: boolean;
+  email: string | null;
+  role: UserRole | null;
+}> {
+  return requestJson('/api/admin/auth/status', { method: 'GET' }, token);
+}
+
+export async function setupDedicatedAdmin(
+  identifier: string,
+  password: string
+): Promise<{ token: string; email: string; role: UserRole; fullName?: string; recoveryCode?: string }> {
+  return requestJson('/api/admin/auth/setup', {
+    method: 'POST',
+    body: JSON.stringify({ identifier, password }),
+  });
+}
+
+export async function loginDedicatedAdmin(
+  identifier: string,
+  password: string
+): Promise<{ token: string; email: string; role: UserRole; fullName?: string | null }> {
+  return requestJson('/api/admin/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ identifier, password }),
+  });
+}
+
+export async function resetDedicatedAdminPassword(
+  identifier: string,
+  code: string,
+  newPassword: string
+): Promise<{ ok: boolean; message: string }> {
+  return requestJson('/api/admin/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ identifier, code, newPassword }),
+  });
+}
+
+export async function updateAdminCredentials(
+  token: string,
+  payload: { currentPassword: string; newIdentifier: string; newPassword?: string }
+): Promise<{ ok: boolean; token: string; email: string; role: UserRole; message: string }> {
+  return requestJson(
+    '/api/admin/auth/credentials',
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
 }
 
 export async function requestPasswordReset(

@@ -74,7 +74,7 @@ export function SiteFooter({
   return (
     <>
       {variant === 'tiles-crafts' ? (
-        <footer className="bg-[#490C15] text-white">
+        <footer className="relative z-20 bg-[#490C15] text-white border-t border-[#C8A878]/25">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-10">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-10 pb-12 border-b border-white/15">
               <div>
@@ -222,12 +222,19 @@ export function SiteFooter({
                 >
                   Terms
                 </a>
+                <a
+                  href="/admin"
+                  onClick={(e) => handleLink(e, '/admin')}
+                  className="hover:text-white transition-colors"
+                >
+                  Admin
+                </a>
               </div>
             </div>
           </div>
         </footer>
       ) : (
-        <footer className="bg-[#3B0A11] text-white">
+        <footer className="relative z-20 bg-[#3B0A11] text-white border-t border-[#C8A878]/25">
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-10">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 pb-12 border-b border-white/15">
               <div>
@@ -364,6 +371,10 @@ export function SiteFooter({
                 <a href="/terms" onClick={(e) => handleLink(e, '/terms')} className="hover:text-white">
                   Terms &amp; Conditions
                 </a>
+                <span aria-hidden="true">|</span>
+                <a href="/admin" onClick={(e) => handleLink(e, '/admin')} className="hover:text-white">
+                  Admin
+                </a>
               </div>
             </div>
           </div>
@@ -376,7 +387,7 @@ export function SiteFooter({
           type="button"
           onClick={scrollToTop}
           aria-label="Scroll back to top"
-          className="fixed bottom-5 left-5 z-30 w-10 h-10 bg-white/95 hover:bg-white text-[#490C15] border border-[#271316]/15 shadow-sm flex items-center justify-center rounded-[2px] transition-colors"
+          className="fixed bottom-5 left-5 z-30 w-10 h-10 bg-white/95 hover:bg-white text-[#490C15] border border-[#271316]/15 shadow-lg hover:-translate-y-0.5 flex items-center justify-center rounded-[2px] transition-all"
         >
           <ArrowUp className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -388,7 +399,7 @@ export function SiteFooter({
         rel="noopener noreferrer"
         aria-label={`Chat with ${company.subBrandName} on WhatsApp`}
         title={`Chat with ${company.subBrandName} on WhatsApp`}
-        className="fixed bottom-5 right-5 z-30 w-12 h-12 rounded-full bg-[#681420] hover:bg-[#7D1A28] text-white shadow-lg border border-white/20 flex items-center justify-center transition-transform hover:scale-105"
+        className="fixed bottom-5 right-5 z-30 w-12 h-12 rounded-full bg-[#681420] hover:bg-[#7D1A28] text-white shadow-[0_14px_30px_-8px_rgba(39,19,22,0.55)] border border-white/25 flex items-center justify-center transition-transform hover:scale-105 hover:-translate-y-0.5"
       >
         <MessageCircle className="w-5 h-5" aria-hidden="true" />
       </a>

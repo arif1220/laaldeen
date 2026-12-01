@@ -16,6 +16,7 @@ import {
 } from '../utils/tileCalculator';
 import { SafeImage } from '../components/SafeImage';
 import { EnquiryForm } from '../components/EnquiryForm';
+import { Reveal3D, Tilt3DCard } from '../components/Motion3D';
 
 interface SubPageProps {
   onNavigate: (path: string) => void;
@@ -45,7 +46,7 @@ export function TilesCraftsServicesPage({ onNavigate }: SubPageProps) {
   const { tilesServices } = content;
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         Tiles Crafts · Services
       </p>
@@ -62,37 +63,41 @@ export function TilesCraftsServicesPage({ onNavigate }: SubPageProps) {
           No services published yet. Add services in the Admin CMS.
         </div>
       ) : (
-        <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-12">
-          {tilesServices.map((svc) => (
-            <article key={svc.slug} className="group">
-              <a
-                href={`/tiles-crafts/services/${svc.slug}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate(`/tiles-crafts/services/${svc.slug}`);
-                }}
-                className="block"
-              >
-                <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
-                  <SafeImage
-                    src={svc.image}
-                    alt={svc.title}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                </div>
-                <p className="mt-4 text-[10px] uppercase tracking-[0.14em] text-[#66585A]">
-                  Architectural installation / {svc.index}
-                </p>
-                <h2 className="font-serif text-2xl text-[#271316] group-hover:text-[#771926] font-normal mt-1">
-                  {svc.title}
-                </h2>
-                <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{svc.shortDesc}</p>
-                <span className="inline-flex items-center gap-1 mt-3 text-xs font-medium text-[#771926]">
-                  <span>Learn More</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </span>
-              </a>
-            </article>
+        <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-12 perspective-1200">
+          {tilesServices.map((svc, idx) => (
+            <Reveal3D key={svc.slug} delayMs={(idx % 3) * 65}>
+              <Tilt3DCard maxTiltDeg={5} liftPx={6} className="bg-white border border-[#271316]/10 p-4 h-full shadow-[0_12px_30px_-18px_rgba(39,19,22,0.16)]">
+                <article className="group h-full flex flex-col justify-between">
+                  <a
+                    href={`/tiles-crafts/services/${svc.slug}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate(`/tiles-crafts/services/${svc.slug}`);
+                    }}
+                    className="block"
+                  >
+                    <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
+                      <SafeImage
+                        src={svc.image}
+                        alt={svc.title}
+                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.06]"
+                      />
+                    </div>
+                    <p className="mt-4 text-[10px] uppercase tracking-[0.14em] text-[#66585A]">
+                      Architectural installation / {svc.index}
+                    </p>
+                    <h2 className="font-serif text-2xl text-[#271316] group-hover:text-[#771926] font-normal mt-1">
+                      {svc.title}
+                    </h2>
+                    <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{svc.shortDesc}</p>
+                    <span className="inline-flex items-center gap-1 mt-3 text-xs font-medium text-[#771926]">
+                      <span>Learn More</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                  </a>
+                </article>
+              </Tilt3DCard>
+            </Reveal3D>
           ))}
         </div>
       )}
@@ -117,7 +122,7 @@ export function TilesCraftsServiceDetailPage({
   }
 
   return (
-    <div className="bg-[#FCFBF9]">
+    <div className="relative z-10 bg-[#FCFBF9]/86">
       <section className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
         <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
           Service
@@ -154,17 +159,19 @@ export function TilesCraftsServiceDetailPage({
           </a>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-8">
-            <div className="aspect-[16/10] w-full overflow-hidden bg-[#ECE6DF]">
-              <SafeImage
-                src={service.image}
-                alt={service.title}
-                className="w-full h-full object-cover"
-              />
-            </div>
-          </div>
-          <div className="lg:col-span-4 bg-white border border-[#271316]/12 p-6">
+        <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start perspective-1200">
+          <Reveal3D className="lg:col-span-8">
+            <Tilt3DCard maxTiltDeg={3} liftPx={4}>
+              <div className="aspect-[16/10] w-full overflow-hidden bg-[#ECE6DF] border border-[#271316]/10 shadow-[0_24px_48px_-16px_rgba(39,19,22,0.22)]">
+                <SafeImage
+                  src={service.image}
+                  alt={service.title}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </Tilt3DCard>
+          </Reveal3D>
+          <Reveal3D delayMs={80} className="lg:col-span-4 bg-white border border-[#271316]/12 p-6 shadow-[0_14px_34px_-18px_rgba(39,19,22,0.18)]">
             <h2 className="font-serif text-2xl text-[#271316] font-normal mb-4">
               Technical Standards
             </h2>
@@ -176,7 +183,7 @@ export function TilesCraftsServiceDetailPage({
                 </li>
               ))}
             </ul>
-          </div>
+          </Reveal3D>
         </div>
       </section>
 
@@ -184,15 +191,19 @@ export function TilesCraftsServiceDetailPage({
         <h2 className="font-serif text-3xl sm:text-4xl text-[#271316] font-normal mb-8">
           Planned. Prepared. Precisely installed.
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {processSteps.map((step) => (
-            <div key={step.step} className="bg-white border border-[#271316]/12 p-6">
-              <span className="font-serif text-3xl text-[#771926] tabular-nums">{step.step}</span>
-              <h3 className="font-serif text-2xl text-[#271316] font-normal mt-2">
-                {step.title}
-              </h3>
-              <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{step.description}</p>
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 perspective-1200">
+          {processSteps.map((step, idx) => (
+            <Reveal3D key={step.step} delayMs={(idx % 3) * 65}>
+              <Tilt3DCard maxTiltDeg={4} liftPx={5} className="h-full">
+                <div className="bg-white border border-[#271316]/12 p-6 h-full shadow-[0_12px_28px_-18px_rgba(39,19,22,0.15)]">
+                  <span className="font-serif text-3xl text-[#771926] tabular-nums">{step.step}</span>
+                  <h3 className="font-serif text-2xl text-[#271316] font-normal mt-2">
+                    {step.title}
+                  </h3>
+                  <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{step.description}</p>
+                </div>
+              </Tilt3DCard>
+            </Reveal3D>
           ))}
         </div>
       </section>
@@ -212,7 +223,7 @@ export function TilesCollectionPage({ onNavigate }: SubPageProps) {
   );
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         Materials &amp; Finishes
       </p>
@@ -275,38 +286,42 @@ export function TilesCollectionPage({ onNavigate }: SubPageProps) {
           </button>
         </div>
       ) : (
-        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-10">
-          {filtered.map((tile) => (
-            <article key={tile.slug} className="group">
-              <a
-                href={`/tiles-crafts/tiles/${tile.slug}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate(`/tiles-crafts/tiles/${tile.slug}`);
-                }}
-                className="block"
-              >
-                <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
-                  <SafeImage
-                    src={tile.image}
-                    alt={tile.title}
-                    fallbackGradient={tile.swatchGradient}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                </div>
-                <p className="mt-3 text-[10px] uppercase tracking-[0.14em] text-[#66585A]">
-                  {tile.category}
-                </p>
-                <h2 className="font-serif text-2xl text-[#271316] group-hover:text-[#771926] font-normal mt-0.5">
-                  {tile.title}
-                </h2>
-                <p className="mt-1.5 text-xs text-[#66585A]">{tile.description}</p>
-                <span className="inline-flex items-center gap-1 mt-3 text-xs font-medium text-[#771926]">
-                  <span>View Material</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </span>
-              </a>
-            </article>
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-10 perspective-1200">
+          {filtered.map((tile, idx) => (
+            <Reveal3D key={tile.slug} delayMs={(idx % 3) * 60}>
+              <Tilt3DCard maxTiltDeg={5} liftPx={6} className="bg-white border border-[#271316]/10 p-4 h-full shadow-[0_12px_30px_-18px_rgba(39,19,22,0.16)]">
+                <article className="group h-full flex flex-col justify-between">
+                  <a
+                    href={`/tiles-crafts/tiles/${tile.slug}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate(`/tiles-crafts/tiles/${tile.slug}`);
+                    }}
+                    className="block"
+                  >
+                    <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
+                      <SafeImage
+                        src={tile.image}
+                        alt={tile.title}
+                        fallbackGradient={tile.swatchGradient}
+                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.06]"
+                      />
+                    </div>
+                    <p className="mt-3 text-[10px] uppercase tracking-[0.14em] text-[#66585A]">
+                      {tile.category}
+                    </p>
+                    <h2 className="font-serif text-2xl text-[#271316] group-hover:text-[#771926] font-normal mt-0.5">
+                      {tile.title}
+                    </h2>
+                    <p className="mt-1.5 text-xs text-[#66585A]">{tile.description}</p>
+                    <span className="inline-flex items-center gap-1 mt-3 text-xs font-medium text-[#771926]">
+                      <span>View Material</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                  </a>
+                </article>
+              </Tilt3DCard>
+            </Reveal3D>
           ))}
         </div>
       )}
@@ -331,7 +346,7 @@ export function TileDetailPage({
   }
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <a
         href="/tiles-crafts/tiles"
         onClick={(e) => {
@@ -343,15 +358,19 @@ export function TileDetailPage({
         ← Back to Tiles Collection
       </a>
 
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-        <div className="lg:col-span-7 aspect-[4/3] overflow-hidden bg-[#ECE6DF]">
-          <SafeImage
-            src={tile.image}
-            alt={tile.title}
-            fallbackGradient={tile.swatchGradient}
-            className="w-full h-full object-cover"
-          />
-        </div>
+      <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start perspective-1200">
+        <Reveal3D className="lg:col-span-7">
+          <Tilt3DCard maxTiltDeg={4} liftPx={5}>
+            <div className="aspect-[4/3] overflow-hidden bg-[#ECE6DF] border border-[#271316]/10 shadow-[0_24px_48px_-16px_rgba(39,19,22,0.22)]">
+              <SafeImage
+                src={tile.image}
+                alt={tile.title}
+                fallbackGradient={tile.swatchGradient}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </Tilt3DCard>
+        </Reveal3D>
         <div className="lg:col-span-5 space-y-5">
           <p className="text-[11px] uppercase tracking-[0.16em] text-[#771926] font-medium">
             {tile.category}
@@ -408,7 +427,7 @@ export function TilesCraftsProjectsPage({ onNavigate }: SubPageProps) {
   const { tilesHome } = content;
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         {tilesHome.portfolioEyebrow}
       </p>
@@ -417,35 +436,36 @@ export function TilesCraftsProjectsPage({ onNavigate }: SubPageProps) {
       </h1>
 
       {tilesHome.portfolioProjects.length > 0 ? (
-        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-          {tilesHome.portfolioProjects.map((project) => (
-            <article
-              key={project.id}
-              className="bg-white border border-[#271316]/12 overflow-hidden"
-            >
-              <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
-                <SafeImage
-                  src={project.image}
-                  alt={project.title}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="p-6">
-                <p className="text-[10px] uppercase tracking-[0.14em] text-[#771926] font-medium">
-                  {project.category}
-                  {project.location ? ` · ${project.location}` : ''}
-                  {project.year ? ` · ${project.year}` : ''}
-                </p>
-                <h2 className="font-serif text-2xl text-[#271316] font-normal mt-1">
-                  {project.title}
-                </h2>
-                {project.summary && (
-                  <p className="mt-2 text-xs text-[#66585A] leading-relaxed">
-                    {project.summary}
-                  </p>
-                )}
-              </div>
-            </article>
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 perspective-1200">
+          {tilesHome.portfolioProjects.map((project, idx) => (
+            <Reveal3D key={project.id} delayMs={(idx % 3) * 65}>
+              <Tilt3DCard maxTiltDeg={5} liftPx={6} className="h-full">
+                <article className="bg-white border border-[#271316]/12 overflow-hidden h-full shadow-[0_12px_30px_-18px_rgba(39,19,22,0.16)]">
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
+                    <SafeImage
+                      src={project.image}
+                      alt={project.title}
+                      className="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.05]"
+                    />
+                  </div>
+                  <div className="p-6">
+                    <p className="text-[10px] uppercase tracking-[0.14em] text-[#771926] font-medium">
+                      {project.category}
+                      {project.location ? ` · ${project.location}` : ''}
+                      {project.year ? ` · ${project.year}` : ''}
+                    </p>
+                    <h2 className="font-serif text-2xl text-[#271316] font-normal mt-1">
+                      {project.title}
+                    </h2>
+                    {project.summary && (
+                      <p className="mt-2 text-xs text-[#66585A] leading-relaxed">
+                        {project.summary}
+                      </p>
+                    )}
+                  </div>
+                </article>
+              </Tilt3DCard>
+            </Reveal3D>
           ))}
         </div>
       ) : (
@@ -490,7 +510,7 @@ export function TilesCraftsProcessPage({ onNavigate }: SubPageProps) {
   const { processSteps, tilesHome } = content;
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         Our Installation Process
       </p>
@@ -502,15 +522,19 @@ export function TilesCraftsProcessPage({ onNavigate }: SubPageProps) {
         every installation.
       </p>
 
-      <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {processSteps.map((item) => (
-          <div key={item.step} className="bg-white border border-[#271316]/12 p-7">
-            <div className="font-serif text-4xl text-[#771926] tabular-nums">{item.step}</div>
-            <h2 className="font-serif text-2xl text-[#271316] font-normal mt-3">
-              {item.title}
-            </h2>
-            <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{item.description}</p>
-          </div>
+      <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 perspective-1200">
+        {processSteps.map((item, idx) => (
+          <Reveal3D key={item.step} delayMs={(idx % 3) * 65}>
+            <Tilt3DCard maxTiltDeg={5} liftPx={6} className="h-full">
+              <div className="bg-white border border-[#271316]/12 p-7 h-full shadow-[0_12px_28px_-18px_rgba(39,19,22,0.16)]">
+                <div className="font-serif text-4xl text-[#771926] tabular-nums">{item.step}</div>
+                <h2 className="font-serif text-2xl text-[#271316] font-normal mt-3">
+                  {item.title}
+                </h2>
+                <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{item.description}</p>
+              </div>
+            </Tilt3DCard>
+          </Reveal3D>
         ))}
       </div>
 
@@ -521,7 +545,7 @@ export function TilesCraftsProcessPage({ onNavigate }: SubPageProps) {
             e.preventDefault();
             onNavigate('/tiles-crafts/book-survey');
           }}
-          className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#681420] hover:bg-[#7A1A27] text-white text-xs font-medium"
+          className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#681420] hover:bg-[#7A1A27] hover:-translate-y-0.5 text-white text-xs font-medium transition-all shadow-md"
         >
           <span>{tilesHome.primaryCtaLabel}</span>
           <ArrowUpRight className="w-4 h-4" />
@@ -536,47 +560,55 @@ export function TilesCraftsAboutPage({ onNavigate }: SubPageProps) {
   const { tilesHome } = content;
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
-      <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        {tilesHome.aboutEyebrow}
-      </p>
-      <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
-        {tilesHome.aboutHeadline}
-      </h1>
-      <p className="mt-4 text-base text-[#66585A] max-w-3xl leading-relaxed">
-        {tilesHome.aboutSummary}
-      </p>
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+      <Reveal3D>
+        <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+          {tilesHome.aboutEyebrow}
+        </p>
+        <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
+          {tilesHome.aboutHeadline}
+        </h1>
+        <p className="mt-4 text-base text-[#66585A] max-w-3xl leading-relaxed">
+          {tilesHome.aboutSummary}
+        </p>
+      </Reveal3D>
 
-      <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6">
-        {tilesHome.aboutCards.map((card) => (
-          <div key={card.title} className="bg-white border border-[#271316]/12 p-7">
-            <h2 className="font-serif text-2xl text-[#271316] font-normal">{card.title}</h2>
-            <p className="mt-2.5 text-sm text-[#66585A] leading-relaxed">{card.text}</p>
-          </div>
+      <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6 perspective-1200">
+        {tilesHome.aboutCards.map((card, idx) => (
+          <Reveal3D key={card.title} delayMs={idx * 70}>
+            <Tilt3DCard maxTiltDeg={4} liftPx={5} className="h-full">
+              <div className="bg-white border border-[#271316]/12 p-7 h-full shadow-[0_12px_28px_-18px_rgba(39,19,22,0.16)]">
+                <h2 className="font-serif text-2xl text-[#271316] font-normal">{card.title}</h2>
+                <p className="mt-2.5 text-sm text-[#66585A] leading-relaxed">{card.text}</p>
+              </div>
+            </Tilt3DCard>
+          </Reveal3D>
         ))}
       </div>
 
-      <div className="mt-10 bg-[#681420] text-white p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div>
-          <h2 className="font-serif text-3xl font-normal">{tilesHome.whyChooseUsTitle}</h2>
-          <ul className="mt-3 space-y-1.5 text-sm text-white/85">
-            {tilesHome.whyChooseUsPoints.map((pt) => (
-              <li key={pt}>• {pt}</li>
-            ))}
-          </ul>
+      <Reveal3D delayMs={120}>
+        <div className="mt-10 bg-[#681420] text-white p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-[0_24px_48px_-18px_rgba(73,12,21,0.45)] border border-white/10">
+          <div>
+            <h2 className="font-serif text-3xl font-normal">{tilesHome.whyChooseUsTitle}</h2>
+            <ul className="mt-3 space-y-1.5 text-sm text-white/85">
+              {tilesHome.whyChooseUsPoints.map((pt) => (
+                <li key={pt}>• {pt}</li>
+              ))}
+            </ul>
+          </div>
+          <a
+            href="/tiles-crafts/contact"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/tiles-crafts/contact');
+            }}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white text-[#681420] text-xs font-semibold whitespace-nowrap shrink-0 self-start md:self-auto hover:-translate-y-0.5 transition-all shadow-md"
+          >
+            <span>Discuss Your Project</span>
+            <ArrowUpRight className="w-4 h-4" />
+          </a>
         </div>
-        <a
-          href="/tiles-crafts/contact"
-          onClick={(e) => {
-            e.preventDefault();
-            onNavigate('/tiles-crafts/contact');
-          }}
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white text-[#681420] text-xs font-semibold whitespace-nowrap shrink-0 self-start md:self-auto"
-        >
-          <span>Discuss Your Project</span>
-          <ArrowUpRight className="w-4 h-4" />
-        </a>
-      </div>
+      </Reveal3D>
     </div>
   );
 }
@@ -586,53 +618,56 @@ export function TilesCraftsTeamPage({ onNavigate }: SubPageProps) {
   const { tilesHome, company } = content;
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
-      <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-        {tilesHome.teamEyebrow}
-      </p>
-      <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
-        {tilesHome.teamHeadline}
-      </h1>
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+      <Reveal3D>
+        <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
+          {tilesHome.teamEyebrow}
+        </p>
+        <h1 className="font-serif text-4xl sm:text-5xl text-[#271316] font-normal mt-2">
+          {tilesHome.teamHeadline}
+        </h1>
+      </Reveal3D>
 
       {tilesHome.teamMembers.length > 0 ? (
-        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {tilesHome.teamMembers.map((member) => (
-            <article
-              key={member.id}
-              className="bg-white border border-[#271316]/12 overflow-hidden flex flex-col justify-between"
-            >
-              <div>
-                {member.photo && (
-                  <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
-                    <SafeImage
-                      src={member.photo}
-                      alt={member.name}
-                      className="w-full h-full object-cover"
-                    />
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 perspective-1200">
+          {tilesHome.teamMembers.map((member, idx) => (
+            <Reveal3D key={member.id} delayMs={(idx % 3) * 65}>
+              <Tilt3DCard maxTiltDeg={5} liftPx={6} className="h-full">
+                <article className="bg-white border border-[#271316]/12 overflow-hidden flex flex-col justify-between h-full shadow-[0_12px_28px_-18px_rgba(39,19,22,0.16)]">
+                  <div>
+                    {member.photo && (
+                      <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECE6DF]">
+                        <SafeImage
+                          src={member.photo}
+                          alt={member.name}
+                          className="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.05]"
+                        />
+                      </div>
+                    )}
+                    <div className="p-6">
+                      <p className="text-[11px] uppercase tracking-[0.14em] text-[#771926] font-medium">
+                        {member.role}
+                      </p>
+                      <h2 className="font-serif text-2xl text-[#271316] font-normal mt-1">
+                        {member.name}
+                      </h2>
+                      {member.bio && (
+                        <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{member.bio}</p>
+                      )}
+                      {member.phone && (
+                        <a
+                          href={buildPhoneTel(member.phone)}
+                          className="inline-flex items-center gap-1.5 mt-4 text-xs font-medium text-[#271316] hover:text-[#771926] tabular-nums"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                          <span>{member.phone}</span>
+                        </a>
+                      )}
+                    </div>
                   </div>
-                )}
-                <div className="p-6">
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-[#771926] font-medium">
-                    {member.role}
-                  </p>
-                  <h2 className="font-serif text-2xl text-[#271316] font-normal mt-1">
-                    {member.name}
-                  </h2>
-                  {member.bio && (
-                    <p className="mt-2 text-xs text-[#66585A] leading-relaxed">{member.bio}</p>
-                  )}
-                  {member.phone && (
-                    <a
-                      href={buildPhoneTel(member.phone)}
-                      className="inline-flex items-center gap-1.5 mt-4 text-xs font-medium text-[#271316] hover:text-[#771926] tabular-nums"
-                    >
-                      <Phone className="w-3.5 h-3.5" />
-                      <span>{member.phone}</span>
-                    </a>
-                  )}
-                </div>
-              </div>
-            </article>
+                </article>
+              </Tilt3DCard>
+            </Reveal3D>
           ))}
         </div>
       ) : (
@@ -657,7 +692,7 @@ export function TilesCraftsTeamPage({ onNavigate }: SubPageProps) {
 
 export function TilesCraftsContactPage() {
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         Contact Tiles Crafts
       </p>
@@ -674,7 +709,7 @@ export function TilesCraftsContactPage() {
 
 export function TilesCraftsBookSurveyPage() {
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         Start with a Site Survey
       </p>
@@ -711,7 +746,7 @@ export function TileCalculatorPage({ onNavigate }: SubPageProps) {
   );
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         Tiles Crafts · Project Planning
       </p>
@@ -719,8 +754,8 @@ export function TileCalculatorPage({ onNavigate }: SubPageProps) {
         Tile Calculator
       </h1>
 
-      <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-6 bg-white border border-[#271316]/12 p-7 space-y-5">
+      <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start perspective-1200">
+        <Reveal3D className="lg:col-span-6 bg-white border border-[#271316]/12 p-7 space-y-5 shadow-[0_14px_34px_-18px_rgba(39,19,22,0.16)]">
           <h2 className="font-serif text-2xl text-[#271316] font-normal">Room dimensions</h2>
 
           <div>
@@ -824,64 +859,68 @@ export function TileCalculatorPage({ onNavigate }: SubPageProps) {
               className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 tabular-nums focus:border-[#681420] focus:outline-none"
             />
           </div>
-        </div>
+        </Reveal3D>
 
-        <div className="lg:col-span-6 bg-[#681420] text-white p-7 sm:p-8 space-y-6">
-          <h2 className="font-serif text-3xl font-normal">Your estimate</h2>
+        <Reveal3D delayMs={80} className="lg:col-span-6">
+          <Tilt3DCard maxTiltDeg={4} liftPx={5}>
+            <div className="bg-[#681420] text-white p-7 sm:p-8 space-y-6 shadow-[0_28px_56px_-18px_rgba(73,12,21,0.5)] border border-white/10">
+              <h2 className="font-serif text-3xl font-normal">Your estimate</h2>
 
-          <dl className="divide-y divide-white/15 text-sm">
-            <div className="py-3 flex items-center justify-between">
-              <dt className="text-white/80">Room area</dt>
-              <dd className="font-medium tabular-nums">
-                {estimate.areaSqFt.toFixed(2)} sq ft / {estimate.areaSqM.toFixed(2)} m²
-              </dd>
-            </div>
-            <div className="py-3 flex items-center justify-between">
-              <dt className="text-white/80">Tiles before wastage</dt>
-              <dd className="font-medium tabular-nums">{estimate.tilesBeforeWastage}</dd>
-            </div>
-            <div className="py-3 flex items-center justify-between">
-              <dt className="text-white/80">Extra tiles</dt>
-              <dd className="font-medium tabular-nums">{estimate.extraTiles}</dd>
-            </div>
-            <div className="py-3 flex items-center justify-between">
-              <dt className="text-white/80">Total tiles</dt>
-              <dd className="text-xl font-semibold tabular-nums">{estimate.totalTiles}</dd>
-            </div>
-            <div className="py-3 flex items-center justify-between">
-              <dt className="text-white/80">Total boxes</dt>
-              <dd className="text-xl font-semibold tabular-nums">{estimate.totalBoxes}</dd>
-            </div>
-          </dl>
+              <dl className="divide-y divide-white/15 text-sm">
+                <div className="py-3 flex items-center justify-between">
+                  <dt className="text-white/80">Room area</dt>
+                  <dd className="font-medium tabular-nums">
+                    {estimate.areaSqFt.toFixed(2)} sq ft / {estimate.areaSqM.toFixed(2)} m²
+                  </dd>
+                </div>
+                <div className="py-3 flex items-center justify-between">
+                  <dt className="text-white/80">Tiles before wastage</dt>
+                  <dd className="font-medium tabular-nums">{estimate.tilesBeforeWastage}</dd>
+                </div>
+                <div className="py-3 flex items-center justify-between">
+                  <dt className="text-white/80">Extra tiles</dt>
+                  <dd className="font-medium tabular-nums">{estimate.extraTiles}</dd>
+                </div>
+                <div className="py-3 flex items-center justify-between">
+                  <dt className="text-white/80">Total tiles</dt>
+                  <dd className="text-xl font-semibold tabular-nums">{estimate.totalTiles}</dd>
+                </div>
+                <div className="py-3 flex items-center justify-between">
+                  <dt className="text-white/80">Total boxes</dt>
+                  <dd className="text-xl font-semibold tabular-nums">{estimate.totalBoxes}</dd>
+                </div>
+              </dl>
 
-          <div className="flex flex-wrap gap-3 pt-2">
-            <a
-              href={estimate.whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white text-[#681420] text-xs font-semibold hover:bg-white/90"
-            >
-              <MessageCircle className="w-4 h-4" />
-              <span>Request installation quote</span>
-            </a>
-            <a
-              href="/tiles-crafts/book-survey"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate('/tiles-crafts/book-survey');
-              }}
-              className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full border border-white/35 text-white text-xs font-medium hover:bg-white/10"
-            >
-              <span>Book survey</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </a>
-          </div>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <a
+                  href={estimate.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white text-[#681420] text-xs font-semibold hover:bg-white/95 hover:-translate-y-0.5 transition-all shadow-md"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Request installation quote</span>
+                </a>
+                <a
+                  href="/tiles-crafts/book-survey"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/tiles-crafts/book-survey');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full border border-white/35 text-white text-xs font-medium hover:bg-white/10 transition-colors"
+                >
+                  <span>Book survey</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </a>
+              </div>
 
-          <p className="text-[11px] text-white/75 leading-relaxed">
-            Quantity estimate only. Final quantities and installation pricing are confirmed after
-            site assessment.
-          </p>
-        </div>
+              <p className="text-[11px] text-white/75 leading-relaxed">
+                Quantity estimate only. Final quantities and installation pricing are confirmed after
+                site assessment.
+              </p>
+            </div>
+          </Tilt3DCard>
+        </Reveal3D>
       </div>
     </div>
   );
@@ -892,7 +931,7 @@ export function TileFixingRatesPage() {
   const { tilesHome } = content;
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         {tilesHome.ratesEyebrow}
       </p>
@@ -913,7 +952,7 @@ export function ForProfessionalsPage() {
   const { tilesHome } = content;
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         {tilesHome.professionalsEyebrow}
       </p>
@@ -943,7 +982,7 @@ export function CityTileFixingPage({ citySlug }: { citySlug: string }) {
   }
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+    <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
       <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
         Tiles Crafts · Service Enquiries
       </p>

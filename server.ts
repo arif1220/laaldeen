@@ -185,45 +185,20 @@ async function startServer() {
     }
   });
 
-  // Auth: Status check
+  // Public Client Auth: Status check (strictly client session state — no Admin hints)
   app.get('/api/auth/status', (req, res) => {
-    const status = store.getAuthStatus();
     const token = extractBearerToken(req);
     const session = token ? verifySessionToken(token) : null;
+    const isClient = session !== null && session.role === 'client';
     res.json({
-      needsSetup: status.needsSetup,
-      configuredByEnv: status.configuredByEnv,
-      hasEnvEmail: status.hasEnvEmail,
-      adminEmailHint: status.adminEmailHint,
-      authenticated: session !== null,
-      email: session?.email ?? null,
-      role: session?.role ?? null,
-      fullName: session?.fullName ?? null,
+      authenticated: isClient,
+      email: isClient ? session.email : null,
+      role: isClient ? 'client' : null,
+      fullName: isClient ? session.fullName ?? null : null,
     });
   });
 
-  // Auth: One-time first-run admin setup
-  app.post('/api/auth/setup', async (req, res) => {
-    const body = (req.body ?? {}) as Record<string, unknown>;
-    const email = String(body.email ?? '');
-    const password = String(body.password ?? '');
-    const result = await store.claimInitialAdmin(email, password);
-    if (!result.ok) {
-      res.status(403).json({ error: result.error ?? 'Setup unavailable.' });
-      return;
-    }
-    const cleanEmail = email.trim().toLowerCase();
-    const token = createSessionToken(cleanEmail, 60 * 60 * 12, 'admin', 'Portal Owner');
-    res.status(201).json({
-      token,
-      email: cleanEmail,
-      role: 'admin',
-      fullName: 'Portal Owner',
-      recoveryCode: result.recoveryCode,
-    });
-  });
-
-  // Auth: Create Account (first account becomes admin if unclaimed & no env passcode; subsequent accounts are clients)
+  // Public Client Auth: Create Account (strictly creates 'client' accounts)
   app.post('/api/auth/register', async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const fullName = String(body.fullName ?? '');
@@ -237,38 +212,38 @@ async function startServer() {
     const token = createSessionToken(
       result.user.email,
       60 * 60 * 12,
-      result.user.role,
+      'client',
       result.user.fullName
     );
     res.status(201).json({
       token,
       email: result.user.email,
-      role: result.user.role,
+      role: 'client',
       fullName: result.user.fullName,
       recoveryCode: result.recoveryCode,
     });
   });
 
-  // Auth: Sign in (supports both admin and client accounts)
+  // Public Client Auth: Sign in (strictly client accounts — Admin signs in via /api/admin/auth/login)
   app.post('/api/auth/login', (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const email = String(body.email ?? '');
     const password = String(body.password ?? '');
-    const check = store.verifyUserCredentials(email, password);
-    if (!check.ok || !check.email || !check.role) {
+    const check = store.verifyClientCredentials(email, password);
+    if (!check.ok || !check.email) {
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
-    const token = createSessionToken(check.email, 60 * 60 * 12, check.role, check.fullName);
+    const token = createSessionToken(check.email, 60 * 60 * 12, 'client', check.fullName);
     res.json({
       token,
       email: check.email,
-      role: check.role,
+      role: 'client',
       fullName: check.fullName ?? null,
     });
   });
 
-  // Auth: Forgot Password — generates one-time reset code & emails if RESEND_API_KEY is configured
+  // Public Client Auth: Forgot Password — generates one-time reset code & emails if RESEND_API_KEY is configured
   app.post('/api/auth/forgot-password', async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const email = String(body.email ?? '').trim().toLowerCase();
@@ -312,7 +287,7 @@ async function startServer() {
     });
   });
 
-  // Auth: Reset Password using recovery code or emailed reset code
+  // Public Client Auth: Reset Password using recovery code or emailed reset code
   app.post('/api/auth/reset-password', async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const email = String(body.email ?? '');
@@ -329,6 +304,105 @@ async function startServer() {
 
   app.post('/api/auth/logout', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  // Dedicated Admin Auth: Status check
+  app.get('/api/admin/auth/status', (req, res) => {
+    const status = store.getAuthStatus();
+    const token = extractBearerToken(req);
+    const session = token ? verifySessionToken(token) : null;
+    const isAdmin = session !== null && session.role === 'admin';
+    res.json({
+      needsSetup: status.needsSetup,
+      configuredByEnv: status.configuredByEnv,
+      hasEnvEmail: status.hasEnvEmail,
+      authenticated: isAdmin,
+      email: isAdmin ? session.email : null,
+      role: isAdmin ? 'admin' : null,
+    });
+  });
+
+  // Dedicated Admin Auth: First-run Admin credentials creation (supports Admin Username or Email)
+  app.post('/api/admin/auth/setup', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const identifier = String(body.identifier ?? body.email ?? '');
+    const password = String(body.password ?? '');
+    const result = await store.claimInitialAdmin(identifier, password);
+    if (!result.ok || !result.email) {
+      res.status(403).json({ error: result.error ?? 'Admin setup unavailable.' });
+      return;
+    }
+    const token = createSessionToken(result.email, 60 * 60 * 12, 'admin', 'Portal Owner');
+    res.status(201).json({
+      token,
+      email: result.email,
+      role: 'admin',
+      fullName: 'Portal Owner',
+      recoveryCode: result.recoveryCode,
+    });
+  });
+
+  // Dedicated Admin Auth: Sign in (strictly Admin credentials — never Client accounts)
+  app.post('/api/admin/auth/login', (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const identifier = String(body.identifier ?? body.email ?? '');
+    const password = String(body.password ?? '');
+    const check = store.verifyAdminCredentials(identifier, password);
+    if (!check.ok || !check.adminEmail) {
+      res.status(401).json({ error: 'Invalid Admin username/email or password.' });
+      return;
+    }
+    const token = createSessionToken(check.adminEmail, 60 * 60 * 12, 'admin', 'Portal Owner');
+    res.json({
+      token,
+      email: check.adminEmail,
+      role: 'admin',
+      fullName: 'Portal Owner',
+    });
+  });
+
+  // Dedicated Admin Auth: Reset Admin password using Admin Recovery Code
+  app.post('/api/admin/auth/reset-password', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const identifier = String(body.identifier ?? body.email ?? '');
+    const code = String(body.code ?? '');
+    const newPassword = String(body.newPassword ?? '');
+    const result = await store.resetAdminPasswordWithCode({ identifier, code, newPassword });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error ?? 'Unable to reset Admin password.' });
+      return;
+    }
+    res.json({ ok: true, message: 'Admin password updated successfully. You can now sign in.' });
+  });
+
+  // Dedicated Admin Auth: Update Admin username/email & password while signed in
+  app.put('/api/admin/auth/credentials', requireAdmin, async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const currentPassword = String(body.currentPassword ?? '');
+    const newIdentifier = String(body.newIdentifier ?? body.identifier ?? body.email ?? '');
+    const newPassword = String(body.newPassword ?? '');
+    const actingEmail = String(res.locals.adminEmail ?? '');
+
+    const result = await store.updateAdminCredentials({
+      actingAdminEmail: actingEmail,
+      currentPassword,
+      newIdentifier,
+      newPassword,
+    });
+
+    if (!result.ok || !result.email) {
+      res.status(400).json({ error: result.error ?? 'Unable to update Admin credentials.' });
+      return;
+    }
+
+    const token = createSessionToken(result.email, 60 * 60 * 12, 'admin', 'Portal Owner');
+    res.json({
+      ok: true,
+      token,
+      email: result.email,
+      role: 'admin',
+      message: 'Admin username/email and password updated successfully.',
+    });
   });
 
   // Client: View only own submitted enquiries

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { SiteContentProvider } from './context/SiteContentContext';
 import { SiteHeader } from './components/SiteHeader';
 import { SiteFooter } from './components/SiteFooter';
+import { ArchitecturalBg3D } from './components/ArchitecturalBg3D';
 import { TilesCraftsHomePage } from './pages/TilesCraftsHomePage';
 import {
   TilesCraftsServicesPage,
@@ -73,12 +74,13 @@ export default function App() {
   }, []);
 
   const handleSignOut = useCallback(() => {
+    const wasAdmin = authRole === 'admin' || currentPath === '/admin' || currentPath === '/admin-login';
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     setAdminToken(null);
     setAdminEmail(null);
     setAuthRole(null);
-    navigate('/sign-in');
-  }, [navigate]);
+    navigate(wasAdmin ? '/admin' : '/sign-in');
+  }, [authRole, currentPath, navigate]);
 
   const isParentRoute =
     currentPath === '/laaldeen' ||
@@ -93,6 +95,7 @@ export default function App() {
     currentPath === '/estimate' ||
     currentPath === '/sign-in' ||
     currentPath === '/admin' ||
+    currentPath === '/admin-login' ||
     currentPath === '/portal' ||
     currentPath === '/privacy' ||
     currentPath === '/terms';
@@ -182,16 +185,31 @@ export default function App() {
         <SignInPage
           onNavigate={navigate}
           adminToken={adminToken}
+          authRole={authRole}
           onAuthSuccess={handleAuthSuccess}
         />
       );
     }
-    if (currentPath === '/admin' || currentPath === '/portal') {
+    if (currentPath === '/admin' || currentPath === '/admin-login') {
       return (
         <AdminDashboardPage
+          portalMode="admin"
           token={adminToken}
           adminEmail={adminEmail}
-          role={authRole ?? 'admin'}
+          role={authRole}
+          onAuthSuccess={handleAuthSuccess}
+          onSignOut={handleSignOut}
+          onNavigate={navigate}
+        />
+      );
+    }
+    if (currentPath === '/portal') {
+      return (
+        <AdminDashboardPage
+          portalMode="client"
+          token={adminToken}
+          adminEmail={adminEmail}
+          role={authRole}
           onAuthSuccess={handleAuthSuccess}
           onSignOut={handleSignOut}
           onNavigate={navigate}
@@ -208,9 +226,16 @@ export default function App() {
     return <TilesCraftsHomePage onNavigate={navigate} />;
   };
 
+  const isUtilityPortalRoute =
+    currentPath === '/admin' ||
+    currentPath === '/admin-login' ||
+    currentPath === '/portal' ||
+    currentPath === '/sign-in';
+
   return (
     <SiteContentProvider>
-      <div className="min-h-screen flex flex-col bg-[#FCFBF9] text-[#271316]">
+      <div className="min-h-screen flex flex-col relative bg-[#FCFBF9] text-[#271316]">
+        {!isUtilityPortalRoute && <ArchitecturalBg3D />}
         <SiteHeader
           currentPath={currentPath}
           onNavigate={navigate}

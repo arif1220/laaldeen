@@ -312,5 +312,74 @@ test('admin user access CRUD lists safely without hashes, manages roles, and blo
   }
 });
 
+test('public Client signup stays strictly Client even on empty DB, and dedicated Admin credentials support custom username + rotation + recovery reset', async () => {
+  const { store, dir } = createTempStore();
+  try {
+    // 1. Fresh DB: public registerUser MUST create a client (never auto-promote to admin)
+    assert.equal(store.getAuthStatus().needsSetup, true);
+    const publicSignup = await store.registerUser({
+      fullName: 'Public Customer',
+      email: 'customer@example.com',
+      password: 'CustomerPass123!',
+    });
+    assert.equal(publicSignup.ok, true);
+    assert.equal(publicSignup.user?.role, 'client');
+    assert.equal(store.getAuthStatus().needsSetup, true);
+
+    // 2. Claim dedicated Admin with a custom Username (non-email) + Password
+    const adminSetup = await store.claimInitialAdmin('laaldeen_admin', 'MasterAdminPass1!');
+    assert.equal(adminSetup.ok, true);
+    assert.ok(adminSetup.recoveryCode && adminSetup.recoveryCode.includes('-'));
+    assert.equal(store.getAuthStatus().needsSetup, false);
+    assert.equal(store.getAuthStatus().adminEmailHint, 'la***n');
+
+    // Dedicated Admin login succeeds with username; verifyClientCredentials rejects Admin and allows Client
+    const adminAuth = store.verifyAdminCredentials('laaldeen_admin', 'MasterAdminPass1!');
+    assert.equal(adminAuth.ok, true);
+    assert.equal(adminAuth.adminEmail, 'laaldeen_admin');
+    assert.equal(store.verifyClientCredentials('laaldeen_admin', 'MasterAdminPass1!').ok, false);
+    assert.equal(store.verifyClientCredentials('customer@example.com', 'CustomerPass123!').role, 'client');
+
+    // Client reset cannot reset dedicated Admin
+    assert.equal(
+      (await store.createPasswordResetCode('laaldeen_admin')).created,
+      false
+    );
+
+    // 3. Rotate Admin username & password via updateAdminCredentials
+    const wrongCurrent = await store.updateAdminCredentials({
+      actingAdminEmail: 'laaldeen_admin',
+      currentPassword: 'WrongCurrentPassword!',
+      newIdentifier: 'boss_admin',
+      newPassword: 'UpdatedAdminPass2!',
+    });
+    assert.equal(wrongCurrent.ok, false);
+
+    const rotated = await store.updateAdminCredentials({
+      actingAdminEmail: 'laaldeen_admin',
+      currentPassword: 'MasterAdminPass1!',
+      newIdentifier: 'boss_admin',
+      newPassword: 'UpdatedAdminPass2!',
+    });
+    assert.equal(rotated.ok, true);
+    assert.equal(rotated.email, 'boss_admin');
+    assert.equal(store.verifyAdminCredentials('laaldeen_admin', 'MasterAdminPass1!').ok, false);
+    assert.equal(store.verifyAdminCredentials('boss_admin', 'UpdatedAdminPass2!').ok, true);
+
+    // 4. Reset dedicated Admin password via Recovery Code
+    const adminReset = await store.resetAdminPasswordWithCode({
+      identifier: 'boss_admin',
+      code: adminSetup.recoveryCode!,
+      newPassword: 'RecoveredAdminPass3!',
+    });
+    assert.equal(adminReset.ok, true);
+    assert.equal(store.verifyAdminCredentials('boss_admin', 'UpdatedAdminPass2!').ok, false);
+    assert.equal(store.verifyAdminCredentials('boss_admin', 'RecoveredAdminPass3!').ok, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
 
 

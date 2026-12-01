@@ -28,7 +28,7 @@ function LaaldeenCrest({ logoUrl, brandName }: { logoUrl?: string; brandName: st
 
   if (safeLogo && !imgError) {
     return (
-      <div className="h-9 sm:h-10 min-w-[36px] max-w-[140px] border border-white/25 bg-[#630B1A] flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden p-0">
+      <div className="h-9 sm:h-10 min-w-[36px] max-w-[140px] border border-white/25 bg-[#630B1A] flex items-center justify-center shrink-0 rounded-[2px] overflow-hidden p-0 transition-transform duration-300 group-hover:scale-[1.04] shadow-sm">
         <img
           src={safeLogo}
           alt={`${brandName} logo`}
@@ -40,7 +40,7 @@ function LaaldeenCrest({ logoUrl, brandName }: { logoUrl?: string; brandName: st
   }
 
   return (
-    <div className="w-9 h-9 border border-white/25 bg-[#6E1722] flex flex-col items-center justify-center shrink-0 rounded-[2px]">
+    <div className="w-9 h-9 border border-white/25 bg-[#6E1722] flex flex-col items-center justify-center shrink-0 rounded-[2px] transition-transform duration-300 group-hover:scale-[1.04] shadow-sm">
       <svg
         viewBox="0 0 32 24"
         className="w-5 h-4 text-white"
@@ -199,16 +199,16 @@ export function SiteHeader({
             <a
               href="/sign-in"
               onClick={(e) => handleLinkClick(e, '/sign-in')}
-              aria-label="Sign in"
-              title="Client & Admin Portal Sign In"
-              className="hidden md:inline-flex w-8 h-8 items-center justify-center rounded-full bg-white text-[#410B13] hover:bg-white/90 transition-colors"
+              aria-label="Client Portal Sign In"
+              title="Client Portal Sign In"
+              className="hidden md:inline-flex w-8 h-8 items-center justify-center rounded-full bg-white text-[#410B13] hover:bg-white/95 hover:-translate-y-0.5 transition-all shadow-sm"
             >
               <User className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
             <a
               href="/estimate"
               onClick={(e) => handleLinkClick(e, '/estimate')}
-              className="hidden sm:inline-flex items-center justify-center px-3.5 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#271316] bg-gradient-to-b from-[#F4F4F6] to-[#D1D3D8] hover:from-white hover:to-[#E2E4E8] transition-all whitespace-nowrap shrink-0 rounded-[2px]"
+              className="hidden sm:inline-flex items-center justify-center px-3.5 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#271316] bg-gradient-to-b from-[#F4F4F6] to-[#D1D3D8] hover:from-white hover:to-[#E2E4E8] hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0 rounded-[2px] shadow-sm"
             >
               Book Survey
             </a>
@@ -284,7 +284,7 @@ export function SiteHeader({
             <a
               href="/tiles-crafts/book-survey"
               onClick={(e) => handleLinkClick(e, '/tiles-crafts/book-survey')}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#771926] hover:bg-[#8A1F2E] border border-white/20 text-white text-[11px] sm:text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#771926] hover:bg-[#8A1F2E] hover:-translate-y-0.5 border border-white/25 text-white text-[11px] sm:text-xs font-medium whitespace-nowrap shrink-0 transition-all shadow-sm"
             >
               <span>{tilesHome.primaryCtaLabel}</span>
               <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
@@ -353,7 +353,7 @@ export function SiteHeader({
                 onClick={(e) => handleLinkClick(e, '/sign-in')}
                 className="w-full py-3 text-center rounded-full border border-white/30 text-white text-sm"
               >
-                Client &amp; Admin Sign In
+                Client Sign In
               </a>
               <a
                 href="/tiles-crafts/book-survey"

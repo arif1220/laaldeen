@@ -9,15 +9,22 @@ import {
   MapPin,
   Image as ImageIcon,
   SlidersHorizontal,
-  ShieldCheck,
   Users,
+  KeyRound,
+  ShieldCheck,
+  CheckCircle2,
+  Lock,
 } from 'lucide-react';
 import {
   EnquiryRecord,
   EnquiryStatus,
   NewsletterRecord,
   UserRole,
-  fetchAuthStatus,
+  fetchAdminAuthStatus,
+  setupDedicatedAdmin,
+  loginDedicatedAdmin,
+  resetDedicatedAdminPassword,
+  updateAdminCredentials,
   fetchAdminEnquiries,
   fetchAdminNewsletter,
   fetchAdminUsers,
@@ -25,15 +32,15 @@ import {
   updateAdminEnquiryStatus,
   deleteAdminEnquiry,
   getAdminUploadUrl,
-  loginAdmin,
 } from '../utils/apiClient';
 import { CmsManager } from '../components/admin/CmsManager';
 import { UserAccessManager } from '../components/admin/UserAccessManager';
 
 interface AdminDashboardPageProps {
+  portalMode?: 'admin' | 'client';
   token: string | null;
   adminEmail: string | null;
-  role: UserRole;
+  role: UserRole | null;
   onAuthSuccess?: (token: string, email: string, role: UserRole) => void;
   onSignOut: () => void;
   onNavigate: (path: string) => void;
@@ -99,7 +106,531 @@ function SecureAttachmentPreview({
   );
 }
 
+function DedicatedAdminLoginView({
+  onAuthSuccess,
+  onNavigate,
+}: {
+  onAuthSuccess?: (token: string, email: string, role: UserRole) => void;
+  onNavigate: (path: string) => void;
+}) {
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [configuredByEnv, setConfiguredByEnv] = useState(false);
+  const [mode, setMode] = useState<'login' | 'setup' | 'forgot'>('login');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryInput, setRecoveryInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [issuedRecovery, setIssuedRecovery] = useState<{
+    code: string;
+    token: string;
+    email: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchAdminAuthStatus(null)
+      .then((res) => {
+        if (!active) return;
+        setNeedsSetup(res.needsSetup);
+        setConfiguredByEnv(res.configuredByEnv);
+        if (res.needsSetup) {
+          setMode('setup');
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Unable to reach Admin authentication service.');
+      })
+      .finally(() => {
+        if (active) setStatusLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    const cleanId = identifier.trim();
+    if (cleanId.length < 3) {
+      setError('Please enter your Admin username or email (at least 3 characters).');
+      return;
+    }
+
+    if (mode === 'setup') {
+      if (password.length < 8) {
+        setError('Admin password must be at least 8 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await setupDedicatedAdmin(cleanId, password);
+        if (res.recoveryCode) {
+          setIssuedRecovery({
+            code: res.recoveryCode,
+            token: res.token,
+            email: res.email,
+          });
+        } else if (onAuthSuccess) {
+          onAuthSuccess(res.token, res.email, 'admin');
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to create Admin account.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (mode === 'forgot') {
+      if (!recoveryInput.trim()) {
+        setError('Please enter your Admin Recovery Code.');
+        return;
+      }
+      if (password.length < 8) {
+        setError('New password must be at least 8 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await resetDedicatedAdminPassword(cleanId, recoveryInput.trim(), password);
+        setPassword('');
+        setConfirmPassword('');
+        setRecoveryInput('');
+        setMode('login');
+        setNotice(res.message);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to reset Admin password.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (!password) {
+      setError('Please enter your Admin password.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await loginDedicatedAdmin(cleanId, password);
+      if (onAuthSuccess) {
+        onAuthSuccess(res.token, res.email, 'admin');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid Admin username/email or password.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (issuedRecovery) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-16">
+        <div className="bg-white border border-[#271316]/15 shadow-lg p-8 space-y-5">
+          <div className="flex items-center gap-2 text-[#771926]">
+            <ShieldCheck className="w-5 h-5" />
+            <p className="text-[11px] uppercase tracking-[0.18em] font-semibold">
+              Admin Credentials Created
+            </p>
+          </div>
+          <h1 className="font-serif text-3xl text-[#271316] font-normal">
+            Save Your Admin Recovery Code
+          </h1>
+          <p className="text-xs text-[#66585A] leading-relaxed">
+            Keep this private recovery code safe. If you ever forget your Admin password for{' '}
+            <strong className="text-[#271316]">{issuedRecovery.email}</strong>, you can reset it
+            directly on this Admin page using this code.
+          </p>
+          <div className="p-4 bg-[#FCFBF9] border border-[#681420]/30 text-center">
+            <span className="font-mono text-lg tracking-widest font-semibold text-[#681420]">
+              {issuedRecovery.code}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (onAuthSuccess) {
+                onAuthSuccess(issuedRecovery.token, issuedRecovery.email, 'admin');
+              }
+            }}
+            className="w-full py-3 rounded-full bg-[#681420] hover:bg-[#7A1A27] text-white text-xs font-medium"
+          >
+            Enter Admin Console
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-md mx-auto px-4 py-16">
+      <div className="bg-white border border-[#271316]/15 shadow-[0_24px_60px_-20px_rgba(39,19,22,0.16)] p-8">
+        <div className="flex items-center gap-2 text-[#771926]">
+          <Lock className="w-4 h-4" />
+          <p className="text-[11px] uppercase tracking-[0.18em] font-semibold">
+            Restricted Admin Portal
+          </p>
+        </div>
+        <h1 className="font-serif text-3xl text-[#271316] font-normal mt-2">
+          {mode === 'setup'
+            ? 'Create Admin Login & Password'
+            : mode === 'forgot'
+              ? 'Reset Admin Password'
+              : 'Admin Sign In'}
+        </h1>
+        <p className="mt-1.5 text-xs text-[#66585A] leading-relaxed">
+          {mode === 'setup'
+            ? 'Set up your dedicated Admin username or email and password (completely separate from customer accounts). You can change both anytime inside the Admin Console.'
+            : mode === 'forgot'
+              ? 'Enter your Admin username or email along with your saved Admin Recovery Code.'
+              : 'Sign in with your dedicated Admin username or email and Admin password to manage enquiries, content, logo, and team access.'}
+        </p>
+
+        {!needsSetup && (
+          <div className="mt-4 flex flex-wrap gap-2 border-b border-[#271316]/10 pb-3 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setNotice(null);
+              }}
+              className={`px-3 py-1 rounded-[3px] ${
+                mode === 'login'
+                  ? 'bg-[#681420] text-white font-medium'
+                  : 'text-[#66585A] hover:text-[#271316]'
+              }`}
+            >
+              Admin Sign In
+            </button>
+            {!configuredByEnv && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('forgot');
+                  setError(null);
+                  setNotice(null);
+                }}
+                className={`px-3 py-1 rounded-[3px] ${
+                  mode === 'forgot'
+                    ? 'bg-[#681420] text-white font-medium'
+                    : 'text-[#66585A] hover:text-[#271316]'
+                }`}
+              >
+                Reset with Recovery Code
+              </button>
+            )}
+          </div>
+        )}
+
+        {statusLoading ? (
+          <p className="mt-6 text-xs text-[#66585A]">Checking Admin portal status...</p>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+            <div>
+              <label htmlFor="admin-identifier" className="block text-xs font-medium mb-1">
+                Admin Username or Email
+              </label>
+              <input
+                id="admin-identifier"
+                type="text"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="e.g. laaldeen_admin or owner@laaldeenandsons.com"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 focus:border-[#681420] focus:outline-none"
+              />
+            </div>
+
+            {mode === 'forgot' && (
+              <div>
+                <label htmlFor="admin-recovery-code" className="block text-xs font-medium mb-1">
+                  Admin Recovery Code
+                </label>
+                <input
+                  id="admin-recovery-code"
+                  type="text"
+                  value={recoveryInput}
+                  onChange={(e) => setRecoveryInput(e.target.value)}
+                  placeholder="e.g. A1B2-C3D4"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 uppercase focus:border-[#681420] focus:outline-none"
+                />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="admin-password" className="block text-xs font-medium mb-1">
+                {mode === 'setup'
+                  ? 'Choose Admin Password (min 8 chars)'
+                  : mode === 'forgot'
+                    ? 'New Admin Password (min 8 chars)'
+                    : 'Admin Password'}
+              </label>
+              <input
+                id="admin-password"
+                type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 focus:border-[#681420] focus:outline-none"
+              />
+            </div>
+
+            {(mode === 'setup' || mode === 'forgot') && (
+              <div>
+                <label htmlFor="admin-confirm-password" className="block text-xs font-medium mb-1">
+                  Confirm Admin Password
+                </label>
+                <input
+                  id="admin-confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 focus:border-[#681420] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {notice && (
+              <p className="text-xs text-[#271316] bg-[#FCFBF9] border border-[#271316]/15 p-3">
+                {notice}
+              </p>
+            )}
+            {error && <p className="text-xs text-[#9E1B2B]">{error}</p>}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3 rounded-full bg-[#681420] hover:bg-[#7A1A27] disabled:opacity-60 text-white text-xs font-medium transition-colors"
+            >
+              {submitting
+                ? 'Please wait...'
+                : mode === 'setup'
+                  ? 'Save Admin Login & Enter Console'
+                  : mode === 'forgot'
+                    ? 'Update Admin Password'
+                    : 'Sign in to Admin Console'}
+            </button>
+
+            <div className="pt-2 text-center">
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/');
+                }}
+                className="text-[11px] text-[#66585A] hover:text-[#271316] underline underline-offset-4"
+              >
+                Return to Website
+              </a>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AdminSecurityManager({
+  token,
+  currentAdminEmail,
+  onCredentialsUpdated,
+}: {
+  token: string;
+  currentAdminEmail: string | null;
+  onCredentialsUpdated: (nextToken: string, nextEmail: string) => void;
+}) {
+  const [configuredByEnv, setConfiguredByEnv] = useState(false);
+  const [newIdentifier, setNewIdentifier] = useState(currentAdminEmail ?? '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNewIdentifier(currentAdminEmail ?? '');
+  }, [currentAdminEmail]);
+
+  useEffect(() => {
+    fetchAdminAuthStatus(token)
+      .then((res) => setConfiguredByEnv(res.configuredByEnv))
+      .catch(() => undefined);
+  }, [token]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMsg(null);
+
+    const cleanId = newIdentifier.trim().toLowerCase();
+    if (cleanId.length < 3) {
+      setError('Admin username or email must be at least 3 characters.');
+      return;
+    }
+    if (!currentPassword) {
+      setError('Please enter your current Admin password to confirm changes.');
+      return;
+    }
+    if (newPassword && newPassword.length < 8) {
+      setError('New Admin password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword && newPassword !== confirmNewPassword) {
+      setError('New password and confirmation do not match.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await updateAdminCredentials(token, {
+        currentPassword,
+        newIdentifier: cleanId,
+        newPassword: newPassword || undefined,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      onCredentialsUpdated(res.token, res.email);
+      setSuccessMsg(`Admin credentials updated. Active Admin ID: ${res.email}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update Admin credentials.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-white border border-[#271316]/12 p-6 sm:p-8 max-w-2xl space-y-6">
+      <div className="flex items-start gap-3 border-b border-[#271316]/10 pb-5">
+        <KeyRound className="w-5 h-5 text-[#771926] shrink-0 mt-0.5" />
+        <div>
+          <h2 className="font-serif text-2xl text-[#271316] font-normal">
+            Admin Username &amp; Password Settings
+          </h2>
+          <p className="text-xs text-[#66585A] mt-1 leading-relaxed">
+            Your Admin login ID and password are completely isolated from customer accounts. Update
+            your Admin username/email or rotate your Admin password below anytime.
+          </p>
+        </div>
+      </div>
+
+      {configuredByEnv && (
+        <div className="p-4 bg-[#FCFBF9] border border-[#681420]/25 text-xs text-[#271316] leading-relaxed">
+          <strong>Server Environment Lock Active:</strong> <code>ADMIN_PASSCODE</code> is set on the
+          server, which overrides database passwords. To change your Admin login directly from this
+          dashboard, remove <code>ADMIN_PASSCODE</code> from your server settings or update it there.
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <div>
+          <label htmlFor="sec-admin-id" className="block text-xs font-medium text-[#271316] mb-1">
+            Admin Username or Email
+          </label>
+          <input
+            id="sec-admin-id"
+            type="text"
+            value={newIdentifier}
+            onChange={(e) => setNewIdentifier(e.target.value)}
+            placeholder="e.g. laaldeen_admin or owner@laaldeenandsons.com"
+            className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 focus:border-[#681420] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="sec-current-pass"
+            className="block text-xs font-medium text-[#271316] mb-1"
+          >
+            Current Admin Password (required)
+          </label>
+          <input
+            id="sec-current-pass"
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 focus:border-[#681420] focus:outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="sec-new-pass" className="block text-xs font-medium text-[#271316] mb-1">
+              New Admin Password (min 8 chars)
+            </label>
+            <input
+              id="sec-new-pass"
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Leave blank to keep current password"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 focus:border-[#681420] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="sec-confirm-pass"
+              className="block text-xs font-medium text-[#271316] mb-1"
+            >
+              Confirm New Admin Password
+            </label>
+            <input
+              id="sec-confirm-pass"
+              type="password"
+              autoComplete="new-password"
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              placeholder="Re-type new password"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FCFBF9] border border-[#271316]/15 focus:border-[#681420] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {successMsg && (
+          <p className="flex items-center gap-2 text-xs text-[#1B5E20] bg-[#F1F8E9] border border-[#1B5E20]/20 p-3">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{successMsg}</span>
+          </p>
+        )}
+        {error && <p className="text-xs text-[#9E1B2B]">{error}</p>}
+
+        <div className="pt-1">
+          <button
+            type="submit"
+            disabled={saving}
+            className="px-6 py-2.5 rounded-full bg-[#681420] hover:bg-[#7A1A27] disabled:opacity-60 text-white text-xs font-medium transition-colors"
+          >
+            {saving ? 'Updating Credentials...' : 'Save Admin Login & Password'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function AdminDashboardPage({
+  portalMode = 'admin',
   token,
   adminEmail,
   role,
@@ -107,30 +638,24 @@ export function AdminDashboardPage({
   onSignOut,
   onNavigate,
 }: AdminDashboardPageProps) {
-  const isAdmin = role === 'admin';
+  const isAdminSession = Boolean(token && role === 'admin');
+  const isClientSession = Boolean(token && role === 'client');
+
   const [enquiries, setEnquiries] = useState<EnquiryRecord[]>([]);
   const [subscribers, setSubscribers] = useState<NewsletterRecord[]>([]);
   const [userCount, setUserCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'enquiries' | 'newsletter' | 'cms' | 'users'>('enquiries');
-  const [showAdminUnlock, setShowAdminUnlock] = useState(false);
-  const [unlockEmail, setUnlockEmail] = useState('');
-  const [unlockPassword, setUnlockPassword] = useState('');
-  const [unlocking, setUnlocking] = useState(false);
-  const [unlockError, setUnlockError] = useState<string | null>(null);
-  const [authDiagnostics, setAuthDiagnostics] = useState<{
-    configuredByEnv: boolean;
-    hasEnvEmail: boolean;
-    adminEmailHint: string | null;
-  } | null>(null);
+  const [activeTab, setActiveTab] = useState<
+    'enquiries' | 'newsletter' | 'cms' | 'users' | 'security'
+  >('enquiries');
 
   const loadData = useCallback(async () => {
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      if (isAdmin) {
+      if (portalMode === 'admin' && isAdminSession) {
         const [enqRes, newsRes, usersRes] = await Promise.all([
           fetchAdminEnquiries(token),
           fetchAdminNewsletter(token),
@@ -139,46 +664,47 @@ export function AdminDashboardPage({
         setEnquiries(enqRes.enquiries);
         setSubscribers(newsRes.subscribers);
         setUserCount(usersRes.users.length);
-      } else {
-        const [enqRes, statusRes] = await Promise.all([
-          fetchClientEnquiries(token),
-          fetchAuthStatus(token).catch(() => null),
-        ]);
+      } else if (portalMode === 'client' && isClientSession) {
+        const enqRes = await fetchClientEnquiries(token);
         setEnquiries(enqRes.enquiries);
         setSubscribers([]);
         setUserCount(0);
-        if (statusRes) {
-          setAuthDiagnostics({
-            configuredByEnv: Boolean(statusRes.configuredByEnv),
-            hasEnvEmail: Boolean(statusRes.hasEnvEmail),
-            adminEmailHint: statusRes.adminEmailHint ?? null,
-          });
-          if (statusRes.configuredByEnv && !statusRes.hasEnvEmail && adminEmail) {
-            setUnlockEmail((prev) => prev || adminEmail);
-          }
-        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load portal data.');
     } finally {
       setLoading(false);
     }
-  }, [token, isAdmin, adminEmail]);
+  }, [token, portalMode, isAdminSession, isClientSession]);
 
   useEffect(() => {
-    if (!token) {
-      onNavigate('/sign-in');
+    if (portalMode === 'client') {
+      if (!isClientSession) {
+        onNavigate('/sign-in');
+        return;
+      }
+      loadData();
       return;
     }
-    loadData();
-  }, [token, loadData, onNavigate]);
 
-  if (!token) {
+    if (isAdminSession) {
+      loadData();
+    } else {
+      setLoading(false);
+    }
+  }, [portalMode, isAdminSession, isClientSession, loadData, onNavigate]);
+
+  if (portalMode === 'client' && !isClientSession) {
     return null;
   }
 
+  // Dedicated Admin Portal Gate — completely separate from public /sign-in
+  if (portalMode === 'admin' && !isAdminSession) {
+    return <DedicatedAdminLoginView onAuthSuccess={onAuthSuccess} onNavigate={onNavigate} />;
+  }
+
   const handleStatusChange = async (id: string, status: EnquiryStatus) => {
-    if (!isAdmin) return;
+    if (!isAdminSession || !token) return;
     try {
       const { enquiry } = await updateAdminEnquiryStatus(token, id, status);
       setEnquiries((prev) => prev.map((e) => (e.id === id ? enquiry : e)));
@@ -187,41 +713,8 @@ export function AdminDashboardPage({
     }
   };
 
-  const handleAdminUnlock = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setUnlockError(null);
-    if (!unlockEmail.trim() || !unlockPassword) {
-      setUnlockError('Please enter your Admin Email and Admin Password.');
-      return;
-    }
-    setUnlocking(true);
-    try {
-      const res = await loginAdmin(unlockEmail.trim(), unlockPassword);
-      if (res.role !== 'admin') {
-        setUnlockError(
-          authDiagnostics?.configuredByEnv
-            ? 'This password belongs to a Client account. Enter your server ADMIN_PASSCODE (not your Client signup password) to open the Admin Console & Website CMS.'
-            : `This account only has Client access. Sign in with the Admin account (${
-                authDiagnostics?.adminEmailHint ?? 'claimed Admin'
-              }), or configure ADMIN_EMAIL & ADMIN_PASSCODE in server environment variables.`
-        );
-        return;
-      }
-      setUnlockPassword('');
-      setShowAdminUnlock(false);
-      if (onAuthSuccess) {
-        onAuthSuccess(res.token, res.email, res.role);
-        onNavigate('/admin');
-      }
-    } catch (err) {
-      setUnlockError(err instanceof Error ? err.message : 'Invalid admin credentials.');
-    } finally {
-      setUnlocking(false);
-    }
-  };
-
   const handleDelete = async (id: string) => {
-    if (!isAdmin) return;
+    if (!isAdminSession || !token) return;
     try {
       await deleteAdminEnquiry(token, id);
       setEnquiries((prev) => prev.filter((e) => e.id !== id));
@@ -235,20 +728,20 @@ export function AdminDashboardPage({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#271316]/12 pb-6">
         <div>
           <p className="text-[11px] uppercase tracking-[0.18em] text-[#771926] font-medium">
-            {isAdmin ? "LAALDEEN & SON'S · Operations Console" : "LAALDEEN & SON'S · Client Portal"}
+            {isAdminSession ? "LAALDEEN & SON'S · Admin Console" : "LAALDEEN & SON'S · Client Portal"}
           </p>
           <h1 className="font-serif text-4xl text-[#271316] font-normal mt-1">
-            {isAdmin ? 'Site Survey & Enquiry Manager' : 'My Site Survey Enquiries'}
+            {isAdminSession ? 'Site Survey & Website Console' : 'My Site Survey Enquiries'}
           </h1>
           {adminEmail && (
             <p className="text-xs text-[#66585A] mt-1">
-              Signed in as {adminEmail} ({isAdmin ? 'Admin' : 'Client'})
+              Signed in as {adminEmail} ({isAdminSession ? 'Admin' : 'Client'})
             </p>
           )}
         </div>
 
         <div className="flex items-center gap-3">
-          {!isAdmin && (
+          {!isAdminSession && (
             <button
               type="button"
               onClick={() => onNavigate('/tiles-crafts/book-survey')}
@@ -276,8 +769,8 @@ export function AdminDashboardPage({
         </div>
       </div>
 
-      {/* Tabs */}
-      {isAdmin && (
+      {/* Admin Tabs */}
+      {isAdminSession && (
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -325,128 +818,18 @@ export function AdminDashboardPage({
             <Users className="w-3.5 h-3.5" />
             <span>User Access ({userCount})</span>
           </button>
-        </div>
-      )}
-
-      {!isAdmin && (
-        <div className="mt-6 bg-white border border-[#681420]/25 p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="w-5 h-5 text-[#681420] shrink-0 mt-0.5" />
-              <div>
-                <h2 className="text-sm font-semibold text-[#271316]">
-                  Viewing Client Portal — Website CMS &amp; All Enquiries Require Admin Sign-in
-                </h2>
-                <p className="text-xs text-[#66585A] mt-0.5">
-                  You are signed in with a Client account. Looking for Website Content CMS, Logo
-                  Upload, User Access, or all customer enquiries? Switch to the Admin account below.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowAdminUnlock((prev) => !prev)}
-              className="px-4 py-2 rounded-full bg-[#681420] hover:bg-[#7A1A27] text-white text-xs font-medium shrink-0"
-            >
-              {showAdminUnlock ? 'Close' : 'Switch to Admin'}
-            </button>
-          </div>
-
-          {showAdminUnlock && (
-            <div className="pt-4 border-t border-[#271316]/10 space-y-4">
-              {authDiagnostics && (
-                <div className="p-3 bg-[#FCFBF9] border border-[#271316]/12 text-xs text-[#271316] leading-relaxed space-y-1">
-                  {authDiagnostics.configuredByEnv ? (
-                    authDiagnostics.hasEnvEmail ? (
-                      <p>
-                        <strong>Server Admin mode active:</strong> Sign in with your configured{' '}
-                        <code>ADMIN_EMAIL</code> (
-                        <strong className="font-mono">{authDiagnostics.adminEmailHint}</strong>) and{' '}
-                        <code>ADMIN_PASSCODE</code>. Do not enter your Client signup password.
-                      </p>
-                    ) : (
-                      <p>
-                        <strong>Server ADMIN_PASSCODE is active:</strong> Enter your email and the
-                        server <code>ADMIN_PASSCODE</code> (not your Client signup password).
-                      </p>
-                    )
-                  ) : (
-                    <>
-                      <p>
-                        <strong>ADMIN_PASSCODE is not set in server environment variables.</strong>{' '}
-                        Admin access is currently locked to{' '}
-                        <strong className="font-mono">
-                          {authDiagnostics.adminEmailHint ?? 'an existing Admin account'}
-                        </strong>
-                        .
-                      </p>
-                      <p className="text-[#66585A]">
-                        If you are the site owner and want <strong>{adminEmail ?? 'your email'}</strong>{' '}
-                        to be Admin: add{' '}
-                        <code className="text-[#271316]">
-                          ADMIN_EMAIL={adminEmail ?? 'your-email@example.com'}
-                        </code>{' '}
-                        and <code className="text-[#271316]">ADMIN_PASSCODE=YourStrongPassword</code>{' '}
-                        in Hostinger Environment Variables and redeploy.
-                      </p>
-                    </>
-                  )}
-                </div>
-              )}
-
-              <form
-                onSubmit={handleAdminUnlock}
-                className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
-              >
-                <div>
-                  <label htmlFor="admin-unlock-email" className="block text-xs font-medium mb-1">
-                    Admin Email
-                  </label>
-                  <input
-                    id="admin-unlock-email"
-                    type="email"
-                    value={unlockEmail}
-                    onChange={(e) => setUnlockEmail(e.target.value)}
-                    placeholder={
-                      authDiagnostics?.adminEmailHint
-                        ? `e.g. ${authDiagnostics.adminEmailHint}`
-                        : 'admin@laaldeenandsons.com'
-                    }
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF9] border border-[#271316]/15"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="admin-unlock-pass" className="block text-xs font-medium mb-1">
-                    {authDiagnostics?.configuredByEnv
-                      ? 'Admin Password (ADMIN_PASSCODE)'
-                      : 'Admin Password'}
-                  </label>
-                  <input
-                    id="admin-unlock-pass"
-                    type="password"
-                    value={unlockPassword}
-                    onChange={(e) => setUnlockPassword(e.target.value)}
-                    placeholder={
-                      authDiagnostics?.configuredByEnv
-                        ? 'Enter server ADMIN_PASSCODE'
-                        : 'Enter Admin account password'
-                    }
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF9] border border-[#271316]/15"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={unlocking}
-                  className="py-2.5 px-4 rounded-full bg-[#681420] hover:bg-[#7A1A27] disabled:opacity-60 text-white text-xs font-medium"
-                >
-                  {unlocking ? 'Verifying...' : 'Unlock Admin Console'}
-                </button>
-                {unlockError && (
-                  <p className="sm:col-span-3 text-xs text-[#9E1B2B]">{unlockError}</p>
-                )}
-              </form>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => setActiveTab('security')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-[4px] border ${
+              activeTab === 'security'
+                ? 'bg-[#681420] text-white border-[#681420]'
+                : 'bg-white text-[#271316] border-[#271316]/15 hover:border-[#681420]/50'
+            }`}
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>Admin Login &amp; Password</span>
+          </button>
         </div>
       )}
 
@@ -456,11 +839,11 @@ export function AdminDashboardPage({
         </div>
       )}
 
-      {isAdmin && activeTab === 'cms' ? (
+      {isAdminSession && activeTab === 'cms' && token ? (
         <div className="mt-6">
           <CmsManager token={token} onNavigate={onNavigate} />
         </div>
-      ) : isAdmin && activeTab === 'users' ? (
+      ) : isAdminSession && activeTab === 'users' && token ? (
         <div className="mt-6">
           <UserAccessManager
             token={token}
@@ -468,11 +851,23 @@ export function AdminDashboardPage({
             onUserCountChange={setUserCount}
           />
         </div>
+      ) : isAdminSession && activeTab === 'security' && token ? (
+        <div className="mt-6">
+          <AdminSecurityManager
+            token={token}
+            currentAdminEmail={adminEmail}
+            onCredentialsUpdated={(nextToken, nextEmail) => {
+              if (onAuthSuccess) {
+                onAuthSuccess(nextToken, nextEmail, 'admin');
+              }
+            }}
+          />
+        </div>
       ) : loading ? (
         <div className="mt-8 bg-white border border-[#271316]/12 p-10 text-center text-sm text-[#66585A]">
           Loading backend records...
         </div>
-      ) : activeTab === 'enquiries' ? (
+      ) : activeTab === 'enquiries' || !isAdminSession ? (
         enquiries.length === 0 ? (
           <div className="mt-8 bg-white border border-[#271316]/12 p-10 text-center">
             <p className="text-sm text-[#66585A]">
@@ -510,7 +905,7 @@ export function AdminDashboardPage({
                   </div>
 
                   <div className="flex items-center gap-3">
-                    {isAdmin ? (
+                    {isAdminSession ? (
                       <>
                         <label htmlFor={`status-${item.id}`} className="sr-only">
                           Status for {item.fullName}
@@ -581,7 +976,7 @@ export function AdminDashboardPage({
                   </p>
                 )}
 
-                {item.images.length > 0 && (
+                {item.images.length > 0 && token && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {item.images.map((img) => (
                       <SecureAttachmentPreview
