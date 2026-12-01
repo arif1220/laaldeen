@@ -315,6 +315,7 @@ async function startServer() {
     res.json({
       needsSetup: status.needsSetup,
       configuredByEnv: status.configuredByEnv,
+      overriddenFromEnv: status.overriddenFromEnv,
       hasEnvEmail: status.hasEnvEmail,
       authenticated: isAdmin,
       email: isAdmin ? session.email : null,
@@ -401,6 +402,7 @@ async function startServer() {
       token,
       email: result.email,
       role: 'admin',
+      ...(result.recoveryCode ? { recoveryCode: result.recoveryCode } : {}),
       message: 'Admin username/email and password updated successfully.',
     });
   });
@@ -499,7 +501,8 @@ async function startServer() {
 
   // Admin: List registered user accounts (never exposing password/recovery hashes)
   app.get('/api/admin/users', requireAdmin, (_req, res) => {
-    const configuredByEnv = Boolean(process.env.ADMIN_PASSCODE?.trim());
+    const status = store.getAuthStatus();
+    const configuredByEnv = status.configuredByEnv;
     const envAdminEmail = configuredByEnv ? process.env.ADMIN_EMAIL?.trim() || null : null;
     res.json({
       users: store.listUsers(),

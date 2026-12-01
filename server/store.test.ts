@@ -380,6 +380,63 @@ test('public Client signup stays strictly Client even on empty DB, and dedicated
   }
 });
 
+test('ADMIN_PASSCODE env allows additional User Access admins and permits dashboard credential override + recovery reset', async () => {
+  const { store, dir } = createTempStore();
+  const prevEmail = process.env.ADMIN_EMAIL;
+  const prevPass = process.env.ADMIN_PASSCODE;
+  try {
+    process.env.ADMIN_EMAIL = 'mehararif630@gmail.com';
+    process.env.ADMIN_PASSCODE = 'InitialEnvPass99!';
 
+    assert.equal(store.getAuthStatus().configuredByEnv, true);
+    assert.equal(store.verifyAdminCredentials('mehararif630@gmail.com', 'InitialEnvPass99!').ok, true);
 
+    // Extra DB admin created under User Access can log in immediately even when ADMIN_PASSCODE is active
+    const createdAdmin = await store.adminCreateUser({
+      fullName: 'Site Partner',
+      email: 'partner@laaldeenandsons.com',
+      password: 'PartnerAdminPass1!',
+      role: 'admin',
+    });
+    assert.equal(createdAdmin.ok, true);
+    assert.equal(store.verifyAdminCredentials('partner@laaldeenandsons.com', 'PartnerAdminPass1!').ok, true);
+    assert.equal(store.verifyUserCredentials('partner@laaldeenandsons.com', 'PartnerAdminPass1!').role, 'admin');
 
+    // Dashboard override replaces ADMIN_PASSCODE without server env lock error and issues a Recovery Code
+    const overridden = await store.updateAdminCredentials({
+      actingAdminEmail: 'mehararif630@gmail.com',
+      currentPassword: 'InitialEnvPass99!',
+      newIdentifier: 'laaldeen_boss',
+      newPassword: 'CustomBossPass2026!',
+    });
+    assert.equal(overridden.ok, true);
+    assert.equal(overridden.email, 'laaldeen_boss');
+    assert.ok(overridden.recoveryCode && overridden.recoveryCode.includes('-'));
+
+    const postStatus = store.getAuthStatus();
+    assert.equal(postStatus.configuredByEnv, false);
+    assert.equal(postStatus.overriddenFromEnv, true);
+    assert.equal(postStatus.adminEmailHint, 'la***s');
+
+    // Old env passcode no longer works once explicitly overridden; new custom credentials & User Access admin both work
+    assert.equal(store.verifyAdminCredentials('mehararif630@gmail.com', 'InitialEnvPass99!').ok, false);
+    assert.equal(store.verifyAdminCredentials('laaldeen_boss', 'CustomBossPass2026!').ok, true);
+    assert.equal(store.verifyAdminCredentials('partner@laaldeenandsons.com', 'PartnerAdminPass1!').ok, true);
+
+    // Recovery code reset also works with ADMIN_PASSCODE still present in env
+    const resetRes = await store.resetAdminPasswordWithCode({
+      identifier: 'laaldeen_boss',
+      code: overridden.recoveryCode!,
+      newPassword: 'ResetViaCode2026!',
+    });
+    assert.equal(resetRes.ok, true);
+    assert.equal(store.verifyAdminCredentials('laaldeen_boss', 'CustomBossPass2026!').ok, false);
+    assert.equal(store.verifyAdminCredentials('laaldeen_boss', 'ResetViaCode2026!').ok, true);
+  } finally {
+    if (prevEmail === undefined) delete process.env.ADMIN_EMAIL;
+    else process.env.ADMIN_EMAIL = prevEmail;
+    if (prevPass === undefined) delete process.env.ADMIN_PASSCODE;
+    else process.env.ADMIN_PASSCODE = prevPass;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -319,24 +319,30 @@ function DedicatedAdminLoginView({
             >
               Admin Sign In
             </button>
-            {!configuredByEnv && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('forgot');
-                  setError(null);
-                  setNotice(null);
-                }}
-                className={`px-3 py-1 rounded-[3px] ${
-                  mode === 'forgot'
-                    ? 'bg-[#681420] text-white font-medium'
-                    : 'text-[#66585A] hover:text-[#271316]'
-                }`}
-              >
-                Reset with Recovery Code
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMode('forgot');
+                setError(null);
+                setNotice(null);
+              }}
+              className={`px-3 py-1 rounded-[3px] ${
+                mode === 'forgot'
+                  ? 'bg-[#681420] text-white font-medium'
+                  : 'text-[#66585A] hover:text-[#271316]'
+              }`}
+            >
+              Reset with Recovery Code
+            </button>
           </div>
+        )}
+
+        {mode === 'forgot' && configuredByEnv && !needsSetup && (
+          <p className="mt-3 text-[11px] text-[#66585A] bg-[#FCFBF9] border border-[#271316]/10 p-3 leading-relaxed">
+            Use your saved Admin Recovery Code to reset any dashboard-managed Admin password. If you
+            still sign in using your initial server passcode and forgot it, sign in inside the Admin
+            Console to rotate it or update your server environment settings.
+          </p>
         )}
 
         {statusLoading ? (
@@ -458,6 +464,7 @@ function AdminSecurityManager({
   onCredentialsUpdated: (nextToken: string, nextEmail: string) => void;
 }) {
   const [configuredByEnv, setConfiguredByEnv] = useState(false);
+  const [overriddenFromEnv, setOverriddenFromEnv] = useState(false);
   const [newIdentifier, setNewIdentifier] = useState(currentAdminEmail ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -465,6 +472,7 @@ function AdminSecurityManager({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [issuedRecoveryCode, setIssuedRecoveryCode] = useState<string | null>(null);
 
   useEffect(() => {
     setNewIdentifier(currentAdminEmail ?? '');
@@ -472,7 +480,10 @@ function AdminSecurityManager({
 
   useEffect(() => {
     fetchAdminAuthStatus(token)
-      .then((res) => setConfiguredByEnv(res.configuredByEnv))
+      .then((res) => {
+        setConfiguredByEnv(res.configuredByEnv);
+        setOverriddenFromEnv(Boolean(res.overriddenFromEnv));
+      })
       .catch(() => undefined);
   }, [token]);
 
@@ -509,6 +520,13 @@ function AdminSecurityManager({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
+      setConfiguredByEnv(false);
+      if (configuredByEnv) {
+        setOverriddenFromEnv(true);
+      }
+      if (res.recoveryCode) {
+        setIssuedRecoveryCode(res.recoveryCode);
+      }
       onCredentialsUpdated(res.token, res.email);
       setSuccessMsg(`Admin credentials updated. Active Admin ID: ${res.email}`);
     } catch (err) {
@@ -535,9 +553,29 @@ function AdminSecurityManager({
 
       {configuredByEnv && (
         <div className="p-4 bg-[#FCFBF9] border border-[#681420]/25 text-xs text-[#271316] leading-relaxed">
-          <strong>Server Environment Lock Active:</strong> <code>ADMIN_PASSCODE</code> is set on the
-          server, which overrides database passwords. To change your Admin login directly from this
-          dashboard, remove <code>ADMIN_PASSCODE</code> from your server settings or update it there.
+          <strong>Initial Server Passcode Active:</strong> Enter your current server passcode below
+          to switch to a custom dashboard Admin Username/Email &amp; Password and generate a
+          private Recovery Code.
+        </div>
+      )}
+
+      {overriddenFromEnv && !configuredByEnv && (
+        <div className="p-4 bg-[#FCFBF9] border border-[#271316]/15 text-xs text-[#66585A] leading-relaxed">
+          <strong className="text-[#271316]">Custom Dashboard Credentials Active:</strong> Your
+          updated Admin login and password now override the initial server passcode.
+        </div>
+      )}
+
+      {issuedRecoveryCode && (
+        <div className="p-4 bg-[#FFFDF7] border border-[#B07A28]/40 text-xs text-[#271316] space-y-1.5">
+          <p className="font-semibold">Save Your New Admin Recovery Code</p>
+          <p className="font-mono text-base font-bold tracking-widest text-[#681420]">
+            {issuedRecoveryCode}
+          </p>
+          <p className="text-[#66585A]">
+            Keep this private code safe. If you ever forget your Admin password, use &ldquo;Reset
+            with Recovery Code&rdquo; on the Admin Sign In page.
+          </p>
         </div>
       )}
 

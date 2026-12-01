@@ -612,11 +612,14 @@ if ($method === 'POST' && $route === '/auth/login') {
     $password = (string)($body['password'] ?? '');
     $cfgEmail = strtolower(trim((string)($config['admin_email'] ?? '')));
 
-    if ($cfgEmail !== '' && hash_equals($cfgEmail, $email)) {
+    if ($cfgEmail !== '' && hash_equals($cfgEmail, $email) && empty($state['admin']['overridesEnv'])) {
         respond(401, ['error' => 'Invalid email or password.']);
     }
 
     $state = readJsonDb($uploadDir);
+    if (is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) === $email) {
+        respond(401, ['error' => 'Invalid email or password.']);
+    }
     $users = is_array($state['users'] ?? null) ? $state['users'] : [];
     foreach ($users as $u) {
         if (
@@ -731,12 +734,15 @@ if ($method === 'GET' && $route === '/admin/auth/status') {
     $envPass = trim((string)($config['admin_passcode'] ?? ''));
     $session = verifyToken(extractBearerToken(), $sessionSecret);
     $isAdmin = $session !== null && $session['role'] === 'admin';
+    $state = readJsonDb($uploadDir);
+    $hasEnvOverride = is_array($state['admin'] ?? null) && !empty($state['admin']['overridesEnv']);
 
-    if ($envPass !== '') {
+    if ($envPass !== '' && !$hasEnvOverride) {
         $envEmail = strtolower(trim((string)($config['admin_email'] ?? '')));
         respond(200, [
             'needsSetup' => false,
             'configuredByEnv' => true,
+            'overriddenFromEnv' => false,
             'hasEnvEmail' => $envEmail !== '',
             'authenticated' => $isAdmin,
             'email' => $isAdmin ? $session['email'] : null,
@@ -750,7 +756,6 @@ if ($method === 'GET' && $route === '/admin/auth/status') {
         $hasAdmin = $count > 0;
     }
     if (!$hasAdmin) {
-        $state = readJsonDb($uploadDir);
         if (is_array($state['admin'] ?? null) && !empty($state['admin']['email'])) {
             $hasAdmin = true;
         } else {
@@ -767,6 +772,7 @@ if ($method === 'GET' && $route === '/admin/auth/status') {
     respond(200, [
         'needsSetup' => !$hasAdmin,
         'configuredByEnv' => false,
+        'overriddenFromEnv' => ($envPass !== '' && $hasEnvOverride),
         'hasEnvEmail' => false,
         'authenticated' => $isAdmin,
         'email' => $isAdmin ? $session['email'] : null,
@@ -855,7 +861,55 @@ if ($method === 'POST' && $route === '/admin/auth/login') {
         respond(401, ['error' => 'Invalid Admin username/email or password.']);
     }
 
-    if ($envPass !== '') {
+    $state = readJsonDb($uploadDir);
+    $hasEnvOverride = is_array($state['admin'] ?? null) && !empty($state['admin']['overridesEnv']);
+
+    if ($pdo !== null) {
+        $stmt = $pdo->prepare('SELECT email, password_hash FROM admin_users WHERE LOWER(email) = ? LIMIT 1');
+        $stmt->execute([$identifier]);
+        $admin = $stmt->fetch();
+        if ($admin && password_verify($password, (string)$admin['password_hash'])) {
+            respond(200, [
+                'token' => createToken((string)$admin['email'], $sessionSecret, 43200, 'admin', 'Portal Owner'),
+                'email' => (string)$admin['email'],
+                'role' => 'admin',
+                'fullName' => 'Portal Owner',
+            ]);
+        }
+    }
+
+    $admin = $state['admin'];
+    if (is_array($admin) && strtolower((string)($admin['email'] ?? '')) === $identifier) {
+        if (password_verify($password, (string)($admin['passwordHash'] ?? ''))) {
+            respond(200, [
+                'token' => createToken((string)$admin['email'], $sessionSecret, 43200, 'admin', 'Portal Owner'),
+                'email' => (string)$admin['email'],
+                'role' => 'admin',
+                'fullName' => 'Portal Owner',
+            ]);
+        }
+        if ($hasEnvOverride) {
+            respond(401, ['error' => 'Invalid Admin username/email or password.']);
+        }
+    }
+
+    $users = is_array($state['users'] ?? null) ? $state['users'] : [];
+    foreach ($users as $u) {
+        if (
+            ($u['role'] ?? '') === 'admin' &&
+            strtolower((string)($u['email'] ?? '')) === $identifier &&
+            password_verify($password, (string)($u['passwordHash'] ?? ''))
+        ) {
+            respond(200, [
+                'token' => createToken((string)$u['email'], $sessionSecret, 43200, 'admin', 'Portal Owner'),
+                'email' => (string)$u['email'],
+                'role' => 'admin',
+                'fullName' => 'Portal Owner',
+            ]);
+        }
+    }
+
+    if ($envPass !== '' && !$hasEnvOverride) {
         $cfgEmail = strtolower(trim((string)($config['admin_email'] ?? '')));
         if ($cfgEmail !== '') {
             if (hash_equals($cfgEmail, $identifier) && hash_equals($envPass, $password)) {
@@ -876,52 +930,6 @@ if ($method === 'POST' && $route === '/admin/auth/login') {
                 'fullName' => 'Portal Owner',
             ]);
         }
-        respond(401, ['error' => 'Invalid Admin username/email or password.']);
-    }
-
-    if ($pdo !== null) {
-        $stmt = $pdo->prepare('SELECT email, password_hash FROM admin_users WHERE LOWER(email) = ? LIMIT 1');
-        $stmt->execute([$identifier]);
-        $admin = $stmt->fetch();
-        if ($admin && password_verify($password, (string)$admin['password_hash'])) {
-            respond(200, [
-                'token' => createToken((string)$admin['email'], $sessionSecret, 43200, 'admin', 'Portal Owner'),
-                'email' => (string)$admin['email'],
-                'role' => 'admin',
-                'fullName' => 'Portal Owner',
-            ]);
-        }
-    }
-
-    $state = readJsonDb($uploadDir);
-    $admin = $state['admin'];
-    if (
-        $admin &&
-        strtolower((string)($admin['email'] ?? '')) === $identifier &&
-        password_verify($password, (string)($admin['passwordHash'] ?? ''))
-    ) {
-        respond(200, [
-            'token' => createToken((string)$admin['email'], $sessionSecret, 43200, 'admin', 'Portal Owner'),
-            'email' => (string)$admin['email'],
-            'role' => 'admin',
-            'fullName' => 'Portal Owner',
-        ]);
-    }
-
-    $users = is_array($state['users'] ?? null) ? $state['users'] : [];
-    foreach ($users as $u) {
-        if (
-            ($u['role'] ?? '') === 'admin' &&
-            strtolower((string)($u['email'] ?? '')) === $identifier &&
-            password_verify($password, (string)($u['passwordHash'] ?? ''))
-        ) {
-            respond(200, [
-                'token' => createToken((string)$u['email'], $sessionSecret, 43200, 'admin', 'Portal Owner'),
-                'email' => (string)$u['email'],
-                'role' => 'admin',
-                'fullName' => 'Portal Owner',
-            ]);
-        }
     }
 
     respond(401, ['error' => 'Invalid Admin username/email or password.']);
@@ -930,9 +938,6 @@ if ($method === 'POST' && $route === '/admin/auth/login') {
 // Dedicated Admin Auth: POST /api/admin/auth/reset-password
 if ($method === 'POST' && $route === '/admin/auth/reset-password') {
     $envPass = trim((string)($config['admin_passcode'] ?? ''));
-    if ($envPass !== '') {
-        respond(400, ['error' => 'Server admin_passcode is active in config.php. Update it directly in api/config.php.']);
-    }
 
     $body = readJsonBody();
     $identifier = strtolower(trim((string)($body['identifier'] ?? $body['email'] ?? '')));
@@ -949,7 +954,7 @@ if ($method === 'POST' && $route === '/admin/auth/reset-password') {
     $providedHash = hashCodeSha256($code);
     $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
 
-    $res = mutateJsonDb($uploadDir, static function (array &$state) use ($identifier, $providedHash, $newHash): array {
+    $res = mutateJsonDb($uploadDir, static function (array &$state) use ($identifier, $providedHash, $newHash, $envPass): array {
         if (
             is_array($state['admin'] ?? null) &&
             strtolower((string)($state['admin']['email'] ?? '')) === $identifier &&
@@ -957,6 +962,9 @@ if ($method === 'POST' && $route === '/admin/auth/reset-password') {
             hash_equals((string)$state['admin']['recoveryCodeHash'], $providedHash)
         ) {
             $state['admin']['passwordHash'] = $newHash;
+            if ($envPass !== '') {
+                $state['admin']['overridesEnv'] = true;
+            }
             $state['admin']['updatedAt'] = gmdate('c');
             $users = is_array($state['users'] ?? null) ? $state['users'] : [];
             foreach ($users as &$u) {
@@ -977,6 +985,13 @@ if ($method === 'POST' && $route === '/admin/auth/reset-password') {
             ) {
                 $u['passwordHash'] = $newHash;
                 $state['users'] = $users;
+                if (is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) === $identifier) {
+                    $state['admin']['passwordHash'] = $newHash;
+                    if ($envPass !== '') {
+                        $state['admin']['overridesEnv'] = true;
+                    }
+                    $state['admin']['updatedAt'] = gmdate('c');
+                }
                 return ['ok' => true];
             }
         }
@@ -997,9 +1012,7 @@ if ($method === 'POST' && $route === '/admin/auth/reset-password') {
 if ($method === 'PUT' && $route === '/admin/auth/credentials') {
     $actingEmail = strtolower(trim(requireAdmin($sessionSecret)));
     $envPass = trim((string)($config['admin_passcode'] ?? ''));
-    if ($envPass !== '') {
-        respond(400, ['error' => 'Server admin_passcode in api/config.php is active and overrides database credentials. Remove or update it there.']);
-    }
+    $cfgEmail = strtolower(trim((string)($config['admin_email'] ?? '')));
 
     $body = readJsonBody();
     $currentPassword = (string)($body['currentPassword'] ?? '');
@@ -1016,40 +1029,41 @@ if ($method === 'PUT' && $route === '/admin/auth/credentials') {
         respond(400, ['error' => 'New Admin password must be at least 8 characters.']);
     }
 
-    if ($pdo !== null) {
-        $stmt = $pdo->prepare('SELECT email, password_hash FROM admin_users WHERE LOWER(email) = ? LIMIT 1');
-        $stmt->execute([$actingEmail]);
-        $row = $stmt->fetch();
-        if ($row) {
-            if (!password_verify($currentPassword, (string)$row['password_hash'])) {
-                respond(400, ['error' => 'Current Admin password is incorrect.']);
-            }
-            $nextHash = $newPassword !== '' ? password_hash($newPassword, PASSWORD_DEFAULT) : (string)$row['password_hash'];
-            $upd = $pdo->prepare('UPDATE admin_users SET email = ?, password_hash = ? WHERE LOWER(email) = ?');
-            $upd->execute([$newIdentifier, $nextHash, $actingEmail]);
-        }
-    }
-
-    $res = mutateJsonDb($uploadDir, static function (array &$state) use ($actingEmail, $currentPassword, $newIdentifier, $newPassword): array {
+    $res = mutateJsonDb($uploadDir, static function (array &$state) use ($actingEmail, $currentPassword, $newIdentifier, $newPassword, $envPass, $cfgEmail): array {
         $verified = false;
         $existingHash = '';
         $existingClaimedAt = gmdate('c');
         $existingRecoveryHash = null;
+        $hasEnvOverride = is_array($state['admin'] ?? null) && !empty($state['admin']['overridesEnv']);
+
+        $users = is_array($state['users'] ?? null) ? $state['users'] : [];
+        $actingUserIdx = -1;
+        foreach ($users as $idx => $u) {
+            if (($u['role'] ?? '') === 'admin' && strtolower((string)($u['email'] ?? '')) === $actingEmail) {
+                $actingUserIdx = $idx;
+                break;
+            }
+        }
 
         if (is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) === $actingEmail) {
             $existingHash = (string)($state['admin']['passwordHash'] ?? '');
             $verified = password_verify($currentPassword, $existingHash);
             $existingClaimedAt = (string)($state['admin']['claimedAt'] ?? gmdate('c'));
             $existingRecoveryHash = $state['admin']['recoveryCodeHash'] ?? null;
-        } else {
-            $users = is_array($state['users'] ?? null) ? $state['users'] : [];
-            foreach ($users as $u) {
-                if (($u['role'] ?? '') === 'admin' && strtolower((string)($u['email'] ?? '')) === $actingEmail) {
-                    $existingHash = (string)($u['passwordHash'] ?? '');
-                    $verified = password_verify($currentPassword, $existingHash);
-                    $existingClaimedAt = (string)($u['createdAt'] ?? gmdate('c'));
-                    $existingRecoveryHash = $u['recoveryCodeHash'] ?? null;
-                    break;
+        } elseif ($actingUserIdx !== -1) {
+            $existingHash = (string)($users[$actingUserIdx]['passwordHash'] ?? '');
+            $verified = password_verify($currentPassword, $existingHash);
+            $existingClaimedAt = (string)($users[$actingUserIdx]['createdAt'] ?? gmdate('c'));
+            $existingRecoveryHash = $users[$actingUserIdx]['recoveryCodeHash'] ?? null;
+        }
+
+        if (!$verified && $envPass !== '' && !$hasEnvOverride) {
+            $matchesEnvAdmin = ($cfgEmail === '') || hash_equals($cfgEmail, $actingEmail);
+            if ($matchesEnvAdmin && hash_equals($envPass, $currentPassword)) {
+                $verified = true;
+                if (is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) === $actingEmail) {
+                    $existingClaimedAt = (string)($state['admin']['claimedAt'] ?? gmdate('c'));
+                    $existingRecoveryHash = $state['admin']['recoveryCodeHash'] ?? null;
                 }
             }
         }
@@ -1058,7 +1072,6 @@ if ($method === 'PUT' && $route === '/admin/auth/credentials') {
             return ['ok' => false, 'error' => 'Current Admin password is incorrect.'];
         }
 
-        $users = is_array($state['users'] ?? null) ? $state['users'] : [];
         foreach ($users as $u) {
             $uLower = strtolower((string)($u['email'] ?? ''));
             if ($uLower === $newIdentifier && $uLower !== $actingEmail) {
@@ -1066,39 +1079,82 @@ if ($method === 'PUT' && $route === '/admin/auth/credentials') {
             }
         }
 
-        $nextHash = $newPassword !== '' ? password_hash($newPassword, PASSWORD_DEFAULT) : $existingHash;
+        $nextHash = $newPassword !== ''
+            ? password_hash($newPassword, PASSWORD_DEFAULT)
+            : ($existingHash !== '' ? $existingHash : password_hash($currentPassword, PASSWORD_DEFAULT));
+
+        $issuedRecoveryCode = null;
+        $nextRecoveryHash = $existingRecoveryHash;
+        if (empty($nextRecoveryHash)) {
+            $issuedRecoveryCode = generateRecoveryCode();
+            $nextRecoveryHash = hashCodeSha256($issuedRecoveryCode);
+        }
+
         $now = gmdate('c');
-        if (!is_array($state['admin'] ?? null) || strtolower((string)($state['admin']['email'] ?? '')) === $actingEmail) {
+        $isPrimaryOrEnvAdmin =
+            (is_array($state['admin'] ?? null) && strtolower((string)($state['admin']['email'] ?? '')) === $actingEmail) ||
+            ($actingUserIdx === -1 && $envPass !== '') ||
+            (!is_array($state['admin'] ?? null) && $actingUserIdx === -1);
+
+        if ($isPrimaryOrEnvAdmin) {
             $state['admin'] = [
                 'email' => $newIdentifier,
                 'passwordHash' => $nextHash,
-                'recoveryCodeHash' => $existingRecoveryHash,
+                'recoveryCodeHash' => $nextRecoveryHash,
+                'overridesEnv' => ($envPass !== '') || $hasEnvOverride,
                 'claimedAt' => $existingClaimedAt,
                 'updatedAt' => $now,
             ];
         }
-        foreach ($users as &$u) {
-            if (($u['role'] ?? '') === 'admin' && strtolower((string)($u['email'] ?? '')) === $actingEmail) {
-                $u['email'] = $newIdentifier;
-                $u['passwordHash'] = $nextHash;
+
+        if ($actingUserIdx !== -1) {
+            $users[$actingUserIdx]['email'] = $newIdentifier;
+            $users[$actingUserIdx]['passwordHash'] = $nextHash;
+            if (empty($users[$actingUserIdx]['recoveryCodeHash']) && !empty($nextRecoveryHash)) {
+                $users[$actingUserIdx]['recoveryCodeHash'] = $nextRecoveryHash;
             }
         }
         $state['users'] = $users;
-        return ['ok' => true];
+
+        return [
+            'ok' => true,
+            'nextHash' => $nextHash,
+            'recoveryCode' => $issuedRecoveryCode,
+        ];
     });
 
     if (!$res['ok']) {
         respond(400, ['error' => $res['error']]);
     }
 
+    if ($pdo !== null) {
+        $stmt = $pdo->prepare('SELECT id FROM admin_users WHERE LOWER(email) = ? LIMIT 1');
+        $stmt->execute([$actingEmail]);
+        $row = $stmt->fetch();
+        if ($row) {
+            $upd = $pdo->prepare('UPDATE admin_users SET email = ?, password_hash = ? WHERE id = ?');
+            $upd->execute([$newIdentifier, $res['nextHash'], $row['id']]);
+        } elseif ($envPass !== '') {
+            $ins = $pdo->prepare(
+                'INSERT INTO admin_users (email, password_hash) VALUES (?, ?)
+                 ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash)'
+            );
+            $ins->execute([$newIdentifier, $res['nextHash']]);
+        }
+    }
+
     $token = createToken($newIdentifier, $sessionSecret, 43200, 'admin', 'Portal Owner');
-    respond(200, [
+    $responsePayload = [
         'ok' => true,
         'token' => $token,
         'email' => $newIdentifier,
         'role' => 'admin',
         'message' => 'Admin username/email and password updated successfully.',
-    ]);
+    ];
+    if (!empty($res['recoveryCode'])) {
+        $responsePayload['recoveryCode'] = $res['recoveryCode'];
+    }
+    respond(200, $responsePayload);
 }
 
 // Client: GET /api/client/enquiries
@@ -1399,9 +1455,10 @@ if ($method === 'POST' && $route === '/admin/media') {
 if ($method === 'GET' && $route === '/admin/users') {
     requireAdmin($sessionSecret);
     $envPass = trim((string)($config['admin_passcode'] ?? ''));
-    $configuredByEnv = $envPass !== '';
-    $envEmail = $configuredByEnv ? strtolower(trim((string)($config['admin_email'] ?? ''))) : '';
     $state = readJsonDb($uploadDir);
+    $hasEnvOverride = is_array($state['admin'] ?? null) && !empty($state['admin']['overridesEnv']);
+    $configuredByEnv = $envPass !== '' && !$hasEnvOverride;
+    $envEmail = $configuredByEnv ? strtolower(trim((string)($config['admin_email'] ?? ''))) : '';
     $rawUsers = is_array($state['users'] ?? null) ? $state['users'] : [];
     $list = [];
     $seen = [];
@@ -1480,12 +1537,13 @@ if ($method === 'POST' && $route === '/admin/users') {
     }
 
     $envPass = trim((string)($config['admin_passcode'] ?? ''));
-    $envEmail = $envPass !== '' ? strtolower(trim((string)($config['admin_email'] ?? ''))) : '';
+    $rawEnvEmail = $envPass !== '' ? strtolower(trim((string)($config['admin_email'] ?? ''))) : '';
     $hash = password_hash($password, PASSWORD_DEFAULT);
     $recoveryCode = generateRecoveryCode();
     $recoveryHash = hashCodeSha256($recoveryCode);
 
-    $res = mutateJsonDb($uploadDir, static function (array &$state) use ($fullName, $email, $role, $hash, $recoveryHash, $envEmail): array {
+    $res = mutateJsonDb($uploadDir, static function (array &$state) use ($fullName, $email, $role, $hash, $recoveryHash, $rawEnvEmail): array {
+        $envEmail = !empty($state['admin']['overridesEnv']) ? '' : $rawEnvEmail;
         if ($envEmail !== '' && hash_equals($envEmail, $email)) {
             return ['ok' => false, 'error' => 'This email is already configured as the server environment Admin.'];
         }
@@ -1533,8 +1591,7 @@ if (preg_match('#^/admin/users/([A-Za-z0-9-]+)$#', $route, $matches)) {
     $actingEmail = strtolower(trim(requireAdmin($sessionSecret)));
     $id = $matches[1];
     $envPass = trim((string)($config['admin_passcode'] ?? ''));
-    $envConfigured = $envPass !== '';
-    $envEmail = $envConfigured ? strtolower(trim((string)($config['admin_email'] ?? ''))) : '';
+    $rawEnvEmail = $envPass !== '' ? strtolower(trim((string)($config['admin_email'] ?? ''))) : '';
 
     if ($method === 'PATCH') {
         $body = readJsonBody();
@@ -1542,7 +1599,9 @@ if (preg_match('#^/admin/users/([A-Za-z0-9-]+)$#', $route, $matches)) {
         if (!in_array($role, ['admin', 'client'], true)) {
             respond(400, ['error' => 'Role must be admin or client.']);
         }
-        $res = mutateJsonDb($uploadDir, static function (array &$state) use ($id, $role, $actingEmail, $envConfigured, $envEmail): array {
+        $res = mutateJsonDb($uploadDir, static function (array &$state) use ($id, $role, $actingEmail, $envPass, $rawEnvEmail): array {
+            $envConfigured = ($envPass !== '') && empty($state['admin']['overridesEnv']);
+            $envEmail = $envConfigured ? $rawEnvEmail : '';
             $users = is_array($state['users'] ?? null) ? $state['users'] : [];
             $foundIdx = -1;
             foreach ($users as $idx => $u) {
@@ -1600,7 +1659,9 @@ if (preg_match('#^/admin/users/([A-Za-z0-9-]+)$#', $route, $matches)) {
     }
 
     if ($method === 'DELETE') {
-        $res = mutateJsonDb($uploadDir, static function (array &$state) use ($id, $actingEmail, $envConfigured, $envEmail): array {
+        $res = mutateJsonDb($uploadDir, static function (array &$state) use ($id, $actingEmail, $envPass, $rawEnvEmail): array {
+            $envConfigured = ($envPass !== '') && empty($state['admin']['overridesEnv']);
+            $envEmail = $envConfigured ? $rawEnvEmail : '';
             $users = is_array($state['users'] ?? null) ? $state['users'] : [];
             $foundIdx = -1;
             foreach ($users as $idx => $u) {

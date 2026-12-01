@@ -1124,16 +1124,31 @@ export function SignInPage({
               </button>
 
               {mode === 'signin' && (
-                <p className="text-center text-xs text-[#66585A] pt-1">
-                  Don&apos;t have an account?{' '}
-                  <button
-                    type="button"
-                    onClick={() => switchMode('signup')}
-                    className="text-[#771926] font-medium hover:underline"
-                  >
-                    Sign up
-                  </button>
-                </p>
+                <div className="space-y-2 pt-1 text-center text-xs text-[#66585A]">
+                  <p>
+                    Don&apos;t have an account?{' '}
+                    <button
+                      type="button"
+                      onClick={() => switchMode('signup')}
+                      className="text-[#771926] font-medium hover:underline"
+                    >
+                      Sign up
+                    </button>
+                  </p>
+                  <p className="pt-1 border-t border-[#271316]/10 text-[11px]">
+                    Site Administrator?{' '}
+                    <a
+                      href="/admin"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigate('/admin');
+                      }}
+                      className="text-[#771926] font-medium hover:underline"
+                    >
+                      Sign in via Dedicated Admin Portal
+                    </a>
+                  </p>
+                </div>
               )}
             </form>
           )}

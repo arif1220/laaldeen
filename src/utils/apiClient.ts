@@ -143,6 +143,7 @@ export async function loginClient(
 export async function fetchAdminAuthStatus(token: string | null): Promise<{
   needsSetup: boolean;
   configuredByEnv: boolean;
+  overriddenFromEnv?: boolean;
   hasEnvEmail?: boolean;
   authenticated: boolean;
   email: string | null;
@@ -185,7 +186,14 @@ export async function resetDedicatedAdminPassword(
 export async function updateAdminCredentials(
   token: string,
   payload: { currentPassword: string; newIdentifier: string; newPassword?: string }
-): Promise<{ ok: boolean; token: string; email: string; role: UserRole; message: string }> {
+): Promise<{
+  ok: boolean;
+  token: string;
+  email: string;
+  role: UserRole;
+  recoveryCode?: string;
+  message: string;
+}> {
   return requestJson(
     '/api/admin/auth/credentials',
     {

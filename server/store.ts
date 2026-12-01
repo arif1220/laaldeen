@@ -44,6 +44,7 @@ export interface AdminAccountRecord {
   passwordHash: string;
   salt: string;
   recoveryCodeHash?: string;
+  overridesEnv?: boolean;
   claimedAt: string;
   updatedAt?: string;
 }
@@ -285,26 +286,32 @@ export class AppStore {
   public getAuthStatus(): {
     needsSetup: boolean;
     configuredByEnv: boolean;
+    overriddenFromEnv: boolean;
     hasEnvEmail: boolean;
     adminEmailHint: string | null;
   } {
+    const state = this.readState();
     const envPass = process.env.ADMIN_PASSCODE?.trim();
-    if (envPass) {
+    const hasEnvOverride = Boolean(state.admin?.overridesEnv);
+
+    if (envPass && !hasEnvOverride) {
       const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
       return {
         needsSetup: false,
         configuredByEnv: true,
+        overriddenFromEnv: false,
         hasEnvEmail: Boolean(envEmail),
         adminEmailHint: envEmail ? maskEmail(envEmail) : null,
       };
     }
-    const state = this.readState();
+
     const adminUser = state.users.find((u) => u.role === 'admin');
     const hasAdmin = state.admin !== null || adminUser !== undefined;
     const rawEmail = state.admin?.email ?? adminUser?.email ?? null;
     return {
       needsSetup: !hasAdmin,
       configuredByEnv: false,
+      overriddenFromEnv: Boolean(envPass && hasEnvOverride),
       hasEnvEmail: false,
       adminEmailHint: rawEmail ? maskEmail(rawEmail) : null,
     };
@@ -428,7 +435,11 @@ export class AppStore {
     const cleanEmail = email.trim().toLowerCase();
     const state = this.readState();
     const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
-    if (explicitEnvEmail && cleanEmail === explicitEnvEmail) {
+    const hasEnvOverride = Boolean(state.admin?.overridesEnv);
+    if (explicitEnvEmail && !hasEnvOverride && cleanEmail === explicitEnvEmail) {
+      return { ok: false };
+    }
+    if (state.admin && state.admin.email.toLowerCase() === cleanEmail) {
       return { ok: false };
     }
     const user = state.users.find(
@@ -448,9 +459,20 @@ export class AppStore {
     const state = this.readState();
     const user = state.users.find((u) => u.email.toLowerCase() === cleanEmail);
     const envPass = process.env.ADMIN_PASSCODE?.trim();
+    const hasEnvOverride = Boolean(state.admin?.overridesEnv);
+    const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
 
-    if (envPass) {
-      const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
+    if (state.admin && cleanEmail === state.admin.email.toLowerCase()) {
+      const valid = verifyPassword(password, state.admin.passwordHash, state.admin.salt);
+      if (valid) {
+        return { ok: true, email: state.admin.email, role: 'admin', fullName: 'Portal Owner' };
+      }
+      if (hasEnvOverride || !envPass || (explicitEnvEmail && cleanEmail !== explicitEnvEmail)) {
+        return { ok: false };
+      }
+    }
+
+    if (envPass && !hasEnvOverride) {
       if (explicitEnvEmail) {
         if (cleanEmail === explicitEnvEmail) {
           if (constantTimeStringEqual(password, envPass)) {
@@ -463,7 +485,7 @@ export class AppStore {
           }
           return { ok: false };
         }
-      } else if (constantTimeStringEqual(password, envPass)) {
+      } else if (!user && constantTimeStringEqual(password, envPass)) {
         return {
           ok: true,
           email: cleanEmail || 'admin',
@@ -473,16 +495,17 @@ export class AppStore {
       }
     }
 
-    if (state.admin && cleanEmail === state.admin.email.toLowerCase()) {
-      const valid = verifyPassword(password, state.admin.passwordHash, state.admin.salt);
-      if (valid) {
-        return { ok: true, email: state.admin.email, role: 'admin', fullName: 'Portal Owner' };
-      }
-      return { ok: false };
-    }
-
     if (user && verifyPassword(password, user.passwordHash, user.salt)) {
       return { ok: true, email: user.email, role: user.role, fullName: user.fullName };
+    }
+
+    if (envPass && !hasEnvOverride && !explicitEnvEmail && constantTimeStringEqual(password, envPass)) {
+      return {
+        ok: true,
+        email: cleanEmail || 'admin',
+        role: 'admin',
+        fullName: 'Portal Owner',
+      };
     }
 
     return { ok: false };
@@ -492,9 +515,31 @@ export class AppStore {
     const cleanId = identifier.trim().toLowerCase();
     if (!cleanId || !password) return { ok: false };
 
+    const state = this.readState();
     const envPass = process.env.ADMIN_PASSCODE?.trim();
-    if (envPass) {
-      const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
+    const hasEnvOverride = Boolean(state.admin?.overridesEnv);
+    const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
+
+    // 1. Primary DB Admin record (takes strict precedence once overridesEnv is enabled)
+    if (state.admin && cleanId === state.admin.email.toLowerCase()) {
+      if (verifyPassword(password, state.admin.passwordHash, state.admin.salt)) {
+        return { ok: true, adminEmail: state.admin.email };
+      }
+      if (hasEnvOverride) {
+        return { ok: false };
+      }
+    }
+
+    // 2. Additional Admin accounts managed under User Access
+    const adminUser = state.users.find(
+      (u) => u.role === 'admin' && u.email.toLowerCase() === cleanId
+    );
+    if (adminUser && verifyPassword(password, adminUser.passwordHash, adminUser.salt)) {
+      return { ok: true, adminEmail: adminUser.email };
+    }
+
+    // 3. Server environment fallback (active only until overridden via dashboard/recovery)
+    if (envPass && !hasEnvOverride) {
       if (explicitEnvEmail) {
         if (cleanId === explicitEnvEmail && constantTimeStringEqual(password, envPass)) {
           return { ok: true, adminEmail: explicitEnvEmail };
@@ -504,23 +549,8 @@ export class AppStore {
       if (constantTimeStringEqual(password, envPass)) {
         return { ok: true, adminEmail: cleanId };
       }
-      return { ok: false };
     }
 
-    const state = this.readState();
-    if (state.admin && cleanId === state.admin.email.toLowerCase()) {
-      if (verifyPassword(password, state.admin.passwordHash, state.admin.salt)) {
-        return { ok: true, adminEmail: state.admin.email };
-      }
-      return { ok: false };
-    }
-
-    const adminUser = state.users.find(
-      (u) => u.role === 'admin' && u.email.toLowerCase() === cleanId
-    );
-    if (adminUser && verifyPassword(password, adminUser.passwordHash, adminUser.salt)) {
-      return { ok: true, adminEmail: adminUser.email };
-    }
     return { ok: false };
   }
 
@@ -529,16 +559,7 @@ export class AppStore {
     currentPassword: string;
     newIdentifier: string;
     newPassword?: string;
-  }): Promise<{ ok: boolean; error?: string; email?: string }> {
-    const envPass = process.env.ADMIN_PASSCODE?.trim();
-    if (envPass) {
-      return {
-        ok: false,
-        error:
-          'Server ADMIN_PASSCODE environment variable is active and overrides database Admin credentials. Remove ADMIN_PASSCODE from server environment variables to manage credentials here.',
-      };
-    }
-
+  }): Promise<{ ok: boolean; error?: string; email?: string; recoveryCode?: string }> {
     const cleanNewId = input.newIdentifier.trim().toLowerCase().slice(0, 160);
     if (cleanNewId.length < 3 || !/^[a-z0-9._@-]+$/.test(cleanNewId)) {
       return {
@@ -555,15 +576,21 @@ export class AppStore {
       return { ok: false, error: 'Please enter your current Admin password.' };
     }
 
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    const explicitEnvEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
     const actingLower = input.actingAdminEmail.trim().toLowerCase();
 
     return this.mutateState((state) => {
-      // Verify current password against primary state.admin or matching admin user
       let verified = false;
       let existingHash = '';
       let existingSalt = '';
       let existingClaimedAt = new Date().toISOString();
       let existingRecoveryHash: string | undefined;
+
+      const actingUser = state.users.find(
+        (u) => u.role === 'admin' && u.email.toLowerCase() === actingLower
+      );
+      const hasEnvOverride = Boolean(state.admin?.overridesEnv);
 
       if (state.admin && state.admin.email.toLowerCase() === actingLower) {
         verified = verifyPassword(input.currentPassword, state.admin.passwordHash, state.admin.salt);
@@ -571,23 +598,31 @@ export class AppStore {
         existingSalt = state.admin.salt;
         existingClaimedAt = state.admin.claimedAt;
         existingRecoveryHash = state.admin.recoveryCodeHash;
-      } else {
-        const actingUser = state.users.find(
-          (u) => u.role === 'admin' && u.email.toLowerCase() === actingLower
-        );
-        if (actingUser) {
-          verified = verifyPassword(input.currentPassword, actingUser.passwordHash, actingUser.salt);
-          existingHash = actingUser.passwordHash;
-          existingSalt = actingUser.salt;
-          existingClaimedAt = actingUser.createdAt;
-          existingRecoveryHash = actingUser.recoveryCodeHash;
-        } else if (state.admin) {
-          verified = verifyPassword(input.currentPassword, state.admin.passwordHash, state.admin.salt);
-          existingHash = state.admin.passwordHash;
-          existingSalt = state.admin.salt;
-          existingClaimedAt = state.admin.claimedAt;
-          existingRecoveryHash = state.admin.recoveryCodeHash;
+      } else if (actingUser) {
+        verified = verifyPassword(input.currentPassword, actingUser.passwordHash, actingUser.salt);
+        existingHash = actingUser.passwordHash;
+        existingSalt = actingUser.salt;
+        existingClaimedAt = actingUser.createdAt;
+        existingRecoveryHash = actingUser.recoveryCodeHash;
+      }
+
+      if (!verified && envPass && !hasEnvOverride) {
+        const matchesEnvAdmin = !explicitEnvEmail || actingLower === explicitEnvEmail;
+        if (matchesEnvAdmin && constantTimeStringEqual(input.currentPassword, envPass)) {
+          verified = true;
+          if (state.admin && state.admin.email.toLowerCase() === actingLower) {
+            existingClaimedAt = state.admin.claimedAt;
+            existingRecoveryHash = state.admin.recoveryCodeHash;
+          }
         }
+      }
+
+      if (!verified && state.admin && !actingUser && !envPass) {
+        verified = verifyPassword(input.currentPassword, state.admin.passwordHash, state.admin.salt);
+        existingHash = state.admin.passwordHash;
+        existingSalt = state.admin.salt;
+        existingClaimedAt = state.admin.claimedAt;
+        existingRecoveryHash = state.admin.recoveryCodeHash;
       }
 
       if (!verified) {
@@ -608,31 +643,49 @@ export class AppStore {
       const credentials =
         newPassword.length > 0
           ? hashPassword(newPassword)
-          : { hash: existingHash, salt: existingSalt };
+          : existingHash && existingSalt
+            ? { hash: existingHash, salt: existingSalt }
+            : hashPassword(input.currentPassword);
+
+      let issuedRecoveryCode: string | undefined;
+      let nextRecoveryHash = existingRecoveryHash;
+      if (!nextRecoveryHash) {
+        issuedRecoveryCode = generateRecoveryCode();
+        nextRecoveryHash = sha256Hex(issuedRecoveryCode);
+      }
 
       const now = new Date().toISOString();
+      const isPrimaryOrEnvAdmin =
+        (state.admin !== null && state.admin.email.toLowerCase() === actingLower) ||
+        (!actingUser && Boolean(envPass)) ||
+        (!state.admin && !actingUser);
 
-      if (!state.admin || state.admin.email.toLowerCase() === actingLower) {
+      if (isPrimaryOrEnvAdmin) {
         state.admin = {
           email: cleanNewId,
           passwordHash: credentials.hash,
           salt: credentials.salt,
-          recoveryCodeHash: existingRecoveryHash,
+          recoveryCodeHash: nextRecoveryHash,
+          overridesEnv: Boolean(envPass) || Boolean(state.admin?.overridesEnv),
           claimedAt: existingClaimedAt,
           updatedAt: now,
         };
       }
 
-      const linkedAdminUser = state.users.find(
-        (u) => u.role === 'admin' && u.email.toLowerCase() === actingLower
-      );
-      if (linkedAdminUser) {
-        linkedAdminUser.email = cleanNewId;
-        linkedAdminUser.passwordHash = credentials.hash;
-        linkedAdminUser.salt = credentials.salt;
+      if (actingUser) {
+        actingUser.email = cleanNewId;
+        actingUser.passwordHash = credentials.hash;
+        actingUser.salt = credentials.salt;
+        if (!actingUser.recoveryCodeHash && nextRecoveryHash) {
+          actingUser.recoveryCodeHash = nextRecoveryHash;
+        }
       }
 
-      return { ok: true, email: cleanNewId };
+      return {
+        ok: true,
+        email: cleanNewId,
+        ...(issuedRecoveryCode ? { recoveryCode: issuedRecoveryCode } : {}),
+      };
     });
   }
 
@@ -641,13 +694,6 @@ export class AppStore {
     code: string;
     newPassword: string;
   }): Promise<{ ok: boolean; error?: string }> {
-    const envPass = process.env.ADMIN_PASSCODE?.trim();
-    if (envPass) {
-      return {
-        ok: false,
-        error: 'Server ADMIN_PASSCODE environment variable is active. Update ADMIN_PASSCODE in server environment variables.',
-      };
-    }
     const cleanId = input.identifier.trim().toLowerCase();
     const cleanCode = input.code.trim().toUpperCase();
     if (!cleanId || !cleanCode) {
@@ -657,6 +703,7 @@ export class AppStore {
       return { ok: false, error: 'New password must be at least 8 characters.' };
     }
     const providedHash = sha256Hex(cleanCode);
+    const hasEnvPass = Boolean(process.env.ADMIN_PASSCODE?.trim());
 
     return this.mutateState((state) => {
       if (
@@ -668,6 +715,9 @@ export class AppStore {
         const { hash, salt } = hashPassword(input.newPassword);
         state.admin.passwordHash = hash;
         state.admin.salt = salt;
+        if (hasEnvPass) {
+          state.admin.overridesEnv = true;
+        }
         state.admin.updatedAt = new Date().toISOString();
         const linked = state.users.find(
           (u) => u.role === 'admin' && u.email.toLowerCase() === cleanId
@@ -692,6 +742,9 @@ export class AppStore {
         if (state.admin && state.admin.email.toLowerCase() === cleanId) {
           state.admin.passwordHash = hash;
           state.admin.salt = salt;
+          if (hasEnvPass) {
+            state.admin.overridesEnv = true;
+          }
           state.admin.updatedAt = new Date().toISOString();
         }
         return { ok: true };
@@ -773,7 +826,9 @@ export class AppStore {
   public listUsers(): PublicUserRecord[] {
     const state = this.readState();
     const envPass = process.env.ADMIN_PASSCODE?.trim();
-    const envEmail = envPass ? process.env.ADMIN_EMAIL?.trim().toLowerCase() || '' : '';
+    const hasEnvOverride = Boolean(state.admin?.overridesEnv);
+    const envEmail =
+      envPass && !hasEnvOverride ? process.env.ADMIN_EMAIL?.trim().toLowerCase() || '' : '';
     const list: PublicUserRecord[] = [];
     const seenEmails = new Set<string>();
 
@@ -837,11 +892,11 @@ export class AppStore {
       return { ok: false, error: 'Password must be at least 8 characters.' };
     }
 
-    const envEmail = process.env.ADMIN_PASSCODE?.trim()
-      ? process.env.ADMIN_EMAIL?.trim().toLowerCase() || ''
-      : '';
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    const rawEnvEmail = envPass ? process.env.ADMIN_EMAIL?.trim().toLowerCase() || '' : '';
 
     return this.mutateState((state) => {
+      const envEmail = state.admin?.overridesEnv ? '' : rawEnvEmail;
       if (envEmail && cleanEmail === envEmail) {
         return {
           ok: false,
@@ -892,11 +947,14 @@ export class AppStore {
     if (role !== 'admin' && role !== 'client') {
       return { ok: false, error: 'Role must be admin or client.' };
     }
-    const envAdminConfigured = Boolean(process.env.ADMIN_PASSCODE?.trim());
-    const envEmail = envAdminConfigured ? process.env.ADMIN_EMAIL?.trim().toLowerCase() || '' : '';
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    const rawEnvEmail = envPass ? process.env.ADMIN_EMAIL?.trim().toLowerCase() || '' : '';
     const actingLower = actingAdminEmail?.trim().toLowerCase() || '';
 
     return this.mutateState((state) => {
+      const envAdminConfigured = Boolean(envPass) && !state.admin?.overridesEnv;
+      const envEmail = envAdminConfigured ? rawEnvEmail : '';
+
       if (id === 'ENV-ADMIN') {
         return {
           ok: false,
@@ -980,11 +1038,14 @@ export class AppStore {
     id: string,
     actingAdminEmail?: string
   ): Promise<{ ok: boolean; error?: string }> {
-    const envAdminConfigured = Boolean(process.env.ADMIN_PASSCODE?.trim());
-    const envEmail = envAdminConfigured ? process.env.ADMIN_EMAIL?.trim().toLowerCase() || '' : '';
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    const rawEnvEmail = envPass ? process.env.ADMIN_EMAIL?.trim().toLowerCase() || '' : '';
     const actingLower = actingAdminEmail?.trim().toLowerCase() || '';
 
     return this.mutateState((state) => {
+      const envAdminConfigured = Boolean(envPass) && !state.admin?.overridesEnv;
+      const envEmail = envAdminConfigured ? rawEnvEmail : '';
+
       if (id === 'ENV-ADMIN') {
         return {
           ok: false,
