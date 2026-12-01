@@ -873,6 +873,62 @@ export function SignInPage({
           </p>
         )}
 
+        {mode === 'forgot' && !loadingStatus && (
+          <div className="mt-3 text-xs text-[#66585A] bg-[#FCFBF9] border border-[#271316]/10 p-3 leading-relaxed space-y-1.5">
+            {needsSetup ? (
+              <p>
+                No Admin account is claimed on this server yet. Switch to{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('signup')}
+                  className="text-[#771926] font-medium underline"
+                >
+                  Claim Admin
+                </button>{' '}
+                to set a brand new Admin Email and Password immediately.
+              </p>
+            ) : configuredByEnv ? (
+              <p>
+                <strong>Admin password is managed by server environment:</strong> To set a new Admin
+                password
+                {adminEmailHint ? (
+                  <>
+                    {' '}
+                    for <span className="font-mono text-[#271316]">{adminEmailHint}</span>
+                  </>
+                ) : (
+                  ''
+                )}
+                , update <code>ADMIN_PASSCODE</code> (and <code>ADMIN_EMAIL</code>) in Hostinger
+                Environment Variables and redeploy. Client accounts can still reset below using a
+                Recovery Code.
+              </p>
+            ) : (
+              <>
+                <p>
+                  Reset your password below using your saved <strong>Recovery Code</strong> or{' '}
+                  <strong>Email Reset Code</strong>
+                  {adminEmailHint ? (
+                    <>
+                      {' '}
+                      (Current Admin: <span className="font-mono text-[#271316]">{adminEmailHint}</span>)
+                    </>
+                  ) : (
+                    ''
+                  )}
+                  .
+                </p>
+                <p>
+                  Forgot both Admin password &amp; Recovery Code? Set{' '}
+                  <code>ADMIN_EMAIL=your-email</code> and <code>ADMIN_PASSCODE=NewPassword</code> in
+                  Hostinger Environment Variables and redeploy to assign a new Admin password
+                  immediately.
+                </p>
+              </>
+            )}
+          </div>
+        )}
+
         {loadingStatus ? (
           <p className="mt-6 text-xs text-[#66585A]">Checking portal status...</p>
         ) : (
